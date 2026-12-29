@@ -77,7 +77,7 @@ window.TGApp = (() => {
       if (dead) return;
       const spot = document.createElement('div'); box.append(spot);
       const mine = new YT.Player(spot, {
-        videoId: first, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
+        ...(first && { videoId: first }), host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
         events: {
           onReady: () => { player = mine; ok(); }, onError: () => { toast(t('Clip வரல. Internet இருக்கா பாரு', 'The clip did not load. Check your internet')); finish(); },
           onStateChange: e => { if (e.data === 1) box.classList.replace('tuning', 'playing'); if (e.data === 0 && box.classList.contains('playing')) finish(); }, // a late 'ended' from the clip before must not close this one
