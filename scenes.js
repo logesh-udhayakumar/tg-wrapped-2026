@@ -1,0 +1,566 @@
+// The channels, in order. Each has a title, html(), and an optional run(el) that may return a cleanup.
+(() => {
+  const { $, state, store, scenes, HEXES, calm, t, esc, num, views, month, day, sfx, toast, burst, hexSpot, screen, clip, change, render, go, chrome, countUp } = TGApp;
+  const D = window.TG;
+  const add = s => scenes.push(s);
+  const yt = id => `https://www.youtube.com/watch?v=${id}`;
+  const link = (id, label) => `<a class="yt" href="${yt(id)}" target="_blank" rel="noopener">▶ ${label}</a>`;
+  const play = (id, from, to, label, note = label) => `<button class="yt" type="button" data-clip="${id}|${from}|${to}" data-note="${esc(note)}">▶ ${label}</button>`;
+  const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+  const HEX_IN = ['time', 'horror', 'job', 'gta', 'long']; // scenes that hold a hidden hexagon
+  const all = (el, sel, fn) => el.querySelectorAll(sel).forEach(fn);
+
+  // Real TV Samiyar lines: [Tamil, English (from the channel's own subtitles where it has them), video, from, to].
+  const WAKE = ['நான் vibe-ல இருக்கும்போது current-ஐ நிறுத்தியது யார்?!', 'Who turned off the power while I was vibing?!', 'F3Ivn_3Yu4w', 455, 464];
+  const SAMIYAR = [
+    ['என் தியானத்தை கலைத்தது யார்?!', 'Who disturbed my meditation?!', 'F3Ivn_3Yu4w', 394, 403],
+    ['குழந்தைகளே! எனது வீடியோக்களை shakeness உடன் பார்த்து வருத்தப்பட்டிருக்கிறீர்களா? இனிமேல் ஒருபோதும் வருத்தப்பட வேண்டாம்!', 'Children! Did my shaky videos make you sad? Never be sad again!', '325d94KWCqc', 3, 12],
+    ['யாரப்பா நீ... மகனே?', 'Who are you, my son?', 'F3Ivn_3Yu4w', 465, 473],
+    ['குழந்தைகளே, இந்த இடம் எனக்கென்னமோ ஆபத்தாக உள்ளது...', 'Children, something about this place feels dangerous...', '325d94KWCqc', 28, 37],
+    ['உன் வேலையை காட்டிவிட்டாயா!', 'So you have shown your true colours!', '325d94KWCqc', 50, 57],
+    ['ஊஊஊ... ஊஊ!', 'Ooooh... oooh!', 'RpvuzEbkkt0', 155, 162],
+  ];
+  const BYE = ['Cool! Cool! குழந்தாய், நான் இந்த இடத்தை விட்டு செல்கிறேன்!', 'Cool! Cool! My child, I will leave this place!', 'bi5ESw8a7y4', 33, 42];
+  const samiyarTV = gold => `<div class="tv lit"><div class="screen clipbox"><button class="host" type="button" aria-label="${t('சாமியாரை தட்டு', 'Tap Samiyar')}">${Art.samiyar(gold)}</button></div><i class="knob"></i><i class="knob two"></i></div>`;
+  // Tapping Samiyar plays the real man in the same TV, then the drawing comes back.
+  function bless(el, lines, first) {
+    let i = 0;
+    const tv = screen($('.screen', el)), bubble = $('.bubble', el), more = $('.more', el);
+    const speak = ([ta, en, id, from, to]) => { bubble.textContent = t(ta, en); sfx.noise(); tv.play(id, from, to); };
+    $('.host', el).onclick = more.onclick = () => speak(lines[i++ % lines.length]);
+    if (first) speak(first);
+    return tv.close;
+  }
+
+  /* TV on */
+  let justOn = false;
+  add({
+    id: 'tv', title: () => t('TV சாமியார்', 'TV Samiyar'),
+    html: () => (state.on ? `
+      ${samiyarTV()}
+      <p class="bubble" role="status">${t('என்னை தட்டுங்கள் குழந்தைகளே!', 'Tap me, children!')}</p>
+      <button class="plain more" type="button">${t('சாமி, இன்னொன்னு சொல்லுங்க', 'One more, Samiyar')}</button>
+      <form class="name"><label for="name">${t('உன் பேரு என்ன?', 'What is your name?')}</label>
+        <div class="row"><input id="name" maxlength="18" autocomplete="off" value="${esc(state.name)}" placeholder="${t('பேர்', 'Name')}"><button class="cta">${t('போலாம்', "Let's go")}</button></div></form>` : `
+      <h1 class="logo"><span>TG</span> WRAPPED<b>2026</b></h1>
+      <div class="tv"><span class="screen"><em>${t('TV off-ல இருக்கு', 'The TV is off')}</em></span><i class="knob"></i><i class="knob two"></i></div>
+      <button class="cta big power" type="button">⏻ ${t('TV-ஐ போடு', 'Switch on the TV')}</button>
+      <p class="fine">${t('சத்தத்தோட பார்த்தா தான் மஜா 🔊', 'Best with the sound on 🔊')}</p>`),
+    run(el) {
+      if (!state.on) { $('.power', el).onclick = () => change(() => { state.on = justOn = true; render(); }); return; }
+      $('form', el).onsubmit = e => {
+        e.preventDefault();
+        state.name = $('#name', el).value.trim(); store.set('name', state.name); go(1);
+      };
+      $('#name', el).oninput = e => { state.name = e.target.value.trim(); store.set('name', state.name); };
+      const first = justOn && WAKE; justOn = false;
+      return bless(el, SAMIYAR, first);
+    },
+  });
+
+  /* Time live */
+  add({
+    id: 'time', title: () => t('மொத்த நேரம்', 'Time live'),
+    html: () => `
+      <h2>${state.name ? `${esc(state.name)}, ` : ''}${t('2026-ல அவங்க live-ல இருந்தது', 'in 2026 they were live for')}</h2>
+      <p class="huge"><span id="n">0</span></p><p class="unit"></p>
+      <button class="cta alt" type="button">${t('வேற மாதிரி சொல்லு', 'Say it another way')}</button>
+      <div class="stats">${stat(num(D.total.n), t('live streams', 'live streams'))}${stat(views(D.total.v), t('பார்வைகள்', 'views'))}</div>
+      ${hexSpot('time')}`,
+    run(el) {
+      const h = D.total.h, ways = [
+        [h, t('மணி நேரம்', 'hours')],
+        [h / 24, t('முழு நாட்கள், தூங்காம!', 'full days, with no sleep!')],
+        [h / 3, t('மூணு மணி நேர படங்கள். Interval தனி!', 'three-hour movies, intervals not included!')],
+        [h / 8, t('நாள் office வேலை. Leave எங்க?', 'eight-hour office days. Where is the leave?')],
+      ];
+      let i = -1;
+      const show = () => { i = (i + 1) % ways.length; $('.unit', el).textContent = ways[i][1]; countUp($('#n', el), ways[i][0]); sfx.tap(); };
+      $('.alt', el).onclick = show; show();
+    },
+  });
+
+  /* Every day */
+  add({
+    id: 'days', title: () => t('தினமும் live', 'Every day'),
+    html: () => `
+      <h2>${t(`${D.daysLive} நாள் live வந்தாங்க`, `Live on ${D.daysLive} days`)}</h2>
+      <p class="lead">${t(`அதுல <b>${D.streak.n} நாள்</b> ஒரு நாள் கூட விடாம! (${day(D.streak.from)} முதல் ${day(D.streak.to)} வரை)`, `Including <b>${D.streak.n} days in a row</b>, from ${day(D.streak.from)} to ${day(D.streak.to)}`)}</p>
+      <div class="cal" data-drag>${Array.from({ length: 12 }, (_, m) => `<span class="m">${month(m)}</span>${Array.from({ length: 31 }, (_, d) => {
+        const k = `${String(m + 1).padStart(2, '0')}-${String(d + 1).padStart(2, '0')}`;
+        if (d >= new Date(2026, m + 1, 0).getDate()) return '<i class="none"></i>';
+        const iso = `2026-${k}`;
+        return `<i data-k="${k}" class="${iso > D.to ? 'later' : D.calendar[k] ? (iso >= D.streak.from && iso <= D.streak.to ? 'streak' : 'live') : ''}"></i>`;
+      }).join('')}`).join('')}</div>
+      <p class="key"><i class="live"></i>${t('live', 'live')} <i class="streak"></i>${t('விடாத streak', 'the streak')} <i></i>${t('ஓய்வு', 'rest')}</p>
+      <div class="daybox" role="status">${t('ஒரு நாளை click பண்ணு, அன்னைக்கு ஓடுன stream வரும்', 'Click a day to see that stream')}</div>
+      <div class="pick"><label for="mm">${t('உன் பிறந்தநாள் அன்னைக்கு என்ன ஓடுச்சு?', 'What was on for your birthday?')}</label>
+        <div class="row"><select id="mm">${Array.from({ length: 12 }, (_, m) => `<option value="${m + 1}">${month(m)}</option>`).join('')}</select><select id="dd" aria-label="${t('நாள்', 'Day')}">${Array.from({ length: 31 }, (_, d) => `<option>${d + 1}</option>`).join('')}</select></div></div>`,
+    run(el) {
+      const cal = $('.cal', el), mm = $('#mm', el), dd = $('#dd', el);
+      const pick = k => {
+        const cell = $(`[data-k="${k}"]`, cal); $('.on', cal)?.classList.remove('on'); cell?.classList.add('on');
+        const list = D.calendar[k], [m, d] = k.split('-').map(Number);
+        const note = !cell ? t('அப்படி ஒரு நாளே இல்ல!', 'That day does not exist!')
+          : `2026-${k}` > D.to ? t('இந்த நாள் இன்னும் கணக்குல வரல', 'Not counted yet')
+          : !list ? t('அன்னைக்கு stream இல்ல. அவங்களுக்கும் ஓய்வு வேணும்ல!', 'No stream. They need rest too!') : '';
+        $('.daybox', el).innerHTML = `<b>${month(m - 1)} ${d}</b>${note || list.map(([title, h, id]) => `<a href="${yt(id)}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" width="320" height="180" alt=""><span>${esc(title)} <small>▶ ${h} ${t('மணி', 'h')}</small></span></a>`).join('')}`;
+      };
+      const scrub = e => { const c = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-k]'); if (c && !c.classList.contains('on')) { pick(c.dataset.k); [mm.value, dd.value] = c.dataset.k.split('-').map(Number); } };
+      cal.onpointerdown = scrub; cal.onpointermove = e => { if (e.buttons) scrub(e); };
+      mm.onchange = dd.onchange = () => pick(`${mm.value.padStart(2, '0')}-${dd.value.padStart(2, '0')}`);
+    },
+  });
+
+  /* Real fan test: odd nicknames from stream titles, real lines, and "which live was it?" */
+  const NICK = ['இந்த பேர் எந்த game?', 'Which game got this name?'], WHO = ['இதை யாரு சொன்னது / யாரை சொன்னது?', 'Who said it, or who was it said to?'], WHERE = ['இது எந்த live-ல நடந்துச்சு?', 'Which live did this happen in?'];
+  const ROUNDS = [
+    { ask: NICK, clue: ['மூக்கன்', 'மூக்கன்'], right: 'Big Walk', wrong: ['Pico Park 2', 'Peak'], see: ['lY1kkRaUBtU'] },
+    { ask: NICK, clue: ['அப்பா', 'அப்பா'], right: 'Pragmata', wrong: ['God of War', 'Resident Evil 9'], see: ['tAnfnfWJPjg'] },
+    { ask: WHO, clue: ['"எப்ப ஜெயில்ல இருந்து வந்தீங்க ப்ரோ?"', '"When did you get out of jail, bro?"'], right: 'Ni8hawk', wrong: ['Dokku', 'White Devil'], see: ['CDHa48mc6vE', 1, 26], },
+    { ask: WHERE, clue: ['ஒரே நேரத்துல 18,075 பேர் பாத்தாங்க', '18,075 people watched at the same moment'], right: 'GTA 6 Part 1', wrong: ['The Game Awards 2026', 'Resident Evil 9 Part 1'], see: ['nhz8xQ8f5uk'] },
+    { ask: NICK, clue: ['பங்காளி', 'பங்காளி'], right: 'Palworld', wrong: ['Party Animals', 'Raft 101'], see: ['oNsvogYqLAw'] },
+    { ask: WHO, clue: ['"தேங்க்யூ கிழவா!"', '"Thank you, old man!"'], right: ['Local ரவுடி', 'The local rowdy'], wrong: ['Prem', 'Nandhish'], see: ['325d94KWCqc', 39, 50] },
+    { ask: ['பாட்டை முடி!', 'Finish the song!'], clue: ['"சுனில் ராஜு வந்தா ______ மச்சான்!"', '"When Sunnil Raju comes, it is ______, machan!"'], right: ['திருவிழா', 'a festival'], wrong: [['கலவரம்', 'chaos'], ['தலைவலி', 'a headache']], see: ['bvyso_khhwI', 0, 11] },
+    { ask: ['இதுல எது TV சாமியாரோட WWE அடி?', "Which of these is TV Samiyar's WWE move?"], clue: ['🥊 சாமியார் ring-ல இறங்குனா...', '🥊 When Samiyar enters the ring...'], right: ['தூக்கணாங்கூடு attack', 'Weaver-nest attack'], wrong: ['RKO', 'Tombstone'], see: ['oOl8W7_qRik', 0, 20] },
+    { ask: ['யாரு அது?', 'Who was it?'], clue: ['TV சாமியாரோட தியானத்தை கலைச்ச வில்லன்', "The villain who disturbed TV Samiyar's meditation"], right: 'Jason', wrong: ['Freddy', ['பறக்கும் கிழவி', 'Flying Granny']], see: ['F3Ivn_3Yu4w', 394, 412] },
+    { ask: WHO, clue: ['"இசையை மாற்றி அமைப்பதில் நான் இன்னும் கற்றுக்கொண்டிருக்கிறேன்"', '"I am still learning how to change the music"'], right: ['சுனில் ராஜுக்கு பாட்டு போட்ட AI', "The AI that made Sunnil Raju's song"], wrong: ['Prem', 'Singer G'], see: ['bvyso_khhwI', 107, 116] },
+  ];
+  add({
+    id: 'guess', title: () => t('பாப்போமா?', 'Real viewer?'),
+    html: () => `<h2>${t('உண்மையாவே stream பாக்குற ஆளா நீ? பாப்போமா! 😏', 'Do you REALLY watch the streams? Let us see! 😏')}</h2><div class="quiz"></div>`,
+    run(el) {
+      let i = 0, score = 0, tv;
+      const box = $('.quiz', el), say = x => (Array.isArray(x) ? t(...x) : x);
+      const show = () => {
+        tv?.close(); tv = null;
+        if (i === ROUNDS.length) {
+          const verdict = score === ROUNDS.length ? t('நீ சாதாரண ஆள் இல்ல! TG வெறியன்!', 'You are no ordinary viewer!') : score > 5 ? t('Super bro! Live-ல தான் குடியிருக்க போல!', 'Super, bro! You practically live in the stream!') : t('Ada Aandava! இன்னும் நிறைய live பாரு!', 'Ada Aandava! More streams for you!');
+          box.innerHTML = `<p class="huge">${score}/${ROUNDS.length}</p><p class="lead">${verdict}</p><button class="cta" type="button">${t('மறுபடியும்', 'Play again')}</button>`;
+          if (score > 5) { burst(['👑', '🧡']); sfx.win(); } else sfx.bad();
+          $('.cta', box).onclick = () => { i = score = 0; show(); };
+          return;
+        }
+        const { ask, clue, right, wrong, see } = ROUNDS[i], good = say(right), short = say(clue).length < 12;
+        const options = [good, ...wrong.map(say)].sort(() => Math.random() - 0.5);
+        box.innerHTML = `<small>${i + 1}/${ROUNDS.length}</small><h3>${t(...ask)}</h3><p class="${short ? 'nick' : 'quote'}">${say(clue)}</p>${options.map(o => `<button class="opt" type="button">${o}</button>`).join('')}<div class="verdict" role="status"></div>`;
+        all(box, '.opt', b => { b.onclick = () => {
+          const ok = b.textContent === good; score += ok;
+          all(box, '.opt', x => { x.disabled = true; if (x.textContent === good) x.classList.add('right'); });
+          if (!ok) b.classList.add('wrong');
+          $('.verdict', box).innerHTML = `<p>${ok ? t('சரி!', 'Correct!') : 'Ada Aandava!'}</p>${see.length > 1 ? '<div class="frame clipbox"></div>' : ''}<div class="row center">${link(see[0], see.length > 1 ? 'YouTube' : t('Stream', 'Stream'))}<button class="cta more" type="button">${t('அடுத்தது', 'Next')}</button></div>`;
+          ok ? sfx.good() : sfx.bad();
+          if (see.length > 1) { tv = screen($('.clipbox', box)); tv.play(...see); }
+          $('.more', box).onclick = () => { i++; show(); };
+          $('.more', box).focus({ preventScroll: true }); $('.verdict', box).scrollIntoView({ block: 'nearest' });
+        }; });
+      };
+      show();
+      return () => tv?.close();
+    },
+  });
+
+  /* Horror: open the creaking door while the ghost sleeps. Hold to push, let go when it stirs. */
+  const CAUGHT = [['Ada Aandava!', 'Ada Aandava!'], ['ஐயய்யோ, எல்லாம் ஓடிருங்க ப்ரோ!', 'Aiyayyo, everybody run, bro!'], ['பொறுமையே பெருமை ப்ரோ!', 'Patience is pride, bro!'], ['பைத்தியம்பிடிக்குது!', 'This is driving me mad!']];
+  add({
+    id: 'horror', mood: 'dark', title: () => t('திகில் இரவு', 'Horror night'),
+    html: () => `
+      <h2>${t('பேய் தூங்குது. சத்தம் போடாம கதவை திற!', 'The ghost is asleep. Open the door quietly!')}</h2>
+      <div class="haunt" data-drag><div class="beyond">${Art.ghost()}</div><div class="door"><i></i></div><b class="zzz">Zzz</b><p class="shout" aria-hidden="true"></p>${hexSpot('horror')}</div>
+      <p class="lead state" role="status">${t('கதவு', 'Door')} <b>1/3</b></p>
+      <button class="cta big hold" type="button" data-drag>${t('அழுத்தி பிடி', 'Press and hold')}</button>
+      <p class="lead tip" role="status">${t('பேய் கண்ணை திறந்தா உடனே கையை எடு!', 'Let go the moment it opens its eyes!')}</p>`,
+    run(el) {
+      const box = $('.haunt', el), btn = $('.hold', el), state3 = $('.state', el);
+      let door = 1, open = 0, held = false, awake = false, frozen = false, falls = 0, wakeAt = 0, last = 0, frame, pause, creakAt = 0, idleAt = performance.now() + 3500, heldAt = 0;
+      const tip = $('.tip', el), rule = tip.textContent;
+      const hint = text => { tip.textContent = text; btn.classList.add('hinting'); };
+      const nap = now => { wakeAt = now + 900 + Math.random() * 1500; };
+      const paint = () => box.style.setProperty('--open', open);
+      const label = () => { state3.innerHTML = `${t('கதவு', 'Door')} <b>${door}/3</b>`; };
+      const caught = () => {
+        frozen = true; held = false; open = 0; box.classList.add('boo'); sfx.scream(); navigator.vibrate?.(120);
+        $('.shout', box).textContent = state3.textContent = t(...CAUGHT[falls++ % CAUGHT.length]);
+        pause = setTimeout(() => { box.classList.remove('boo', 'awake'); awake = frozen = false; label(); paint(); nap(performance.now()); }, 1500);
+      };
+      const finish = () => {
+        cancelAnimationFrame(frame); sfx.win(); burst(['👻', '💡']);
+        $('h2', el).textContent = t('பேயையே light போட்டுட்டு போக சொன்ன ஒரே ஆள்!', 'The only man who asked a ghost to put the light on as it left!');
+        box.classList.add('won'); btn.remove(); $('.tip', el).remove();
+        state3.outerHTML = `<p class="huge">${num(D.horror.h)}</p><p class="unit">${t('மணி நேரம் பேய் game', 'hours of horror')}</p><p class="lead">${t(`${D.horror.n} horror streams, அதுல ${D.series.horrornight.n} திகில் இரவு`, `${D.horror.n} horror streams, ${D.series.horrornight.n} of them திகில் இரவு nights`)}</p>`;
+      };
+      const step = now => {
+        const dt = Math.min(50, now - (last || now)); last = now; frame = requestAnimationFrame(step);
+        if (frozen) return;
+        if (now > wakeAt) {
+          if (awake) { awake = false; box.classList.remove('awake'); nap(now); }
+          else if (!box.classList.contains('stir')) { box.classList.add('stir'); wakeAt = now + (calm.matches ? 900 : 620 - door * 90); }
+          else { box.classList.remove('stir'); box.classList.add('awake'); awake = true; wakeAt = now + 700 + Math.random() * 900; }
+        }
+        if (!held) { if (now > idleAt) { idleAt = Infinity; hint(t('👆 Button-ஐ அழுத்தி, கையை எடுக்காம பிடிச்சுட்டே இரு. கதவு மெதுவா திறக்கும்!', '👆 Press the button and KEEP holding. The door opens slowly!')); } return; }
+        if (awake) return caught();
+        open += dt / (2000 + door * 400); paint();
+        if (now > creakAt) { sfx.creak(); creakAt = now + 1500; }
+        if (open < 1) return;
+        held = false; open = 0; sfx.good();
+        if (door === 3) { open = 1; paint(); return finish(); }
+        door++; label(); paint(); nap(now);
+      };
+      const down = e => { e.preventDefault(); if (frozen) return; held = true; heldAt = performance.now(); idleAt = Infinity; tip.textContent = rule; btn.classList.remove('hinting'); };
+      const up = () => {
+        if (!held) return;
+        held = false; idleAt = performance.now() + 4000;
+        if (performance.now() - heldAt < 300 && !awake) hint(t('தட்டினா பத்தாது bro, அழுத்தி பிடிச்சுட்டே இரு!', 'A tap is not enough, bro. Keep holding!'));
+      };
+      btn.onpointerdown = $('.door', el).onpointerdown = down; window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      btn.onkeydown = e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(e); }; btn.onkeyup = up; btn.onblur = up; btn.oncontextmenu = e => e.preventDefault();
+      nap(performance.now()); frame = requestAnimationFrame(step); paint();
+      return () => { cancelAnimationFrame(frame); clearTimeout(pause); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    },
+  });
+
+  /* The rowdy steals the remote */
+  const NEED = 3;
+  add({
+    id: 'rowdy', title: () => t('Remote திருட்டு!', 'Remote stolen!'),
+    html: () => (state.freed ? `
+      <h2>${t('Remote திரும்ப கிடைச்சாச்சு!', 'You got the remote back!')}</h2><div class="calmrowdy">${Art.rowdy()}</div><p class="lead">${t('ரவுடி: "கிழவன் சொன்னது உண்மைதான் போல... தேங்க்யூ கிழவா!"', 'Rowdy: "Looks like the old man was right... thank you, old man!"')}</p>` : `
+      <h2>${t('Local ரவுடி remote-ஐ தூக்கிட்டான்!', 'The local rowdy took the remote!')}</h2>
+      <p class="lead">${t(`${NEED} தடவ பிடி. சாமியாரை தொட்டா ஒன்னு போயிடும்!`, `Catch him ${NEED} times. Hit Samiyar and you lose one!`)} <b id="hits">0/${NEED}</b></p>
+      <div class="street"><button class="runner monk" type="button" aria-label="${t('சாமியார்: தொடாதே', 'Samiyar: do not tap')}">${Art.samiyar()}</button><button class="runner thief" type="button" aria-label="${t('ரவுடியை பிடி', 'Catch the rowdy')}">${Art.rowdy()}</button></div>
+      <p class="bubble taunt" role="status">${t('கொஞ்சம் கூட shakeness-ஏ தெரியல!', 'Not a bit of shakiness!')}</p>
+      <button class="plain beg" type="button" hidden>${t('கெஞ்சி கேட்டு வாங்கு', 'Just beg for it')}</button>`),
+    run(el) {
+      if (state.freed) return;
+      let hits = 0, misses = 0, roam;
+      const thief = $('.thief', el), monk = $('.monk', el), taunt = $('.taunt', el);
+      const put = r => { r.style.left = `${Math.random() * 74}%`; r.style.top = `${Math.random() * 68}%`; };
+      const move = () => { put(thief); put(monk); clearTimeout(roam); roam = setTimeout(move, calm.matches ? 2200 : [780, 620, 500][hits] + Math.random() * 260); };
+      const count = () => { $('#hits', el).textContent = `${hits}/${NEED}`; };
+      const free = () => { state.freed = true; sfx.win(); burst(['📺', '🧡']); render(); };
+      const miss = text => { taunt.textContent = text; if (++misses >= 6) $('.beg', el).hidden = false; };
+      $('.street', el).onpointerdown = e => {
+        if (e.target.closest('.thief')) { hits++; sfx.good(); count(); if (hits >= NEED) return free(); taunt.textContent = t('ஐயோ! இப்போ பாரு வேகத்தை!', 'Ouch! Now watch my speed!'); move(); }
+        else if (e.target.closest('.monk')) { hits = Math.max(0, hits - 1); count(); sfx.boing(); miss(t('சாமியார்: "உன் வேலையை காட்டிவிட்டாயா!"', 'Samiyar: "So you have shown your true colours!"')); }
+        else { sfx.whoosh(); miss(t('ரவுடி: "யோ, சிரிக்காதயா! இங்க இருக்கேன்!"', 'Rowdy: "Hey, stop laughing! I am over here!"')); }
+      };
+      // Keyboard presses arrive as clicks with no pointer behind them.
+      thief.onclick = e => { if (e.detail === 0) { hits++; sfx.good(); count(); hits >= NEED ? free() : move(); } };
+      $('.beg', el).onclick = () => { toast(t('ரவுடி மனசு இளகிடுச்சு!', 'The rowdy felt sorry for you!')); free(); };
+      move();
+      return () => clearTimeout(roam);
+    },
+  });
+
+  /* Co-op lobby: [name, hue, line] */
+  const GANG = [
+    ['TG', 18, ['Lobby-க்கு ராஜாக்கள்!', 'The kings of the lobby!']], ['Ni8hawk', 230, ['"எப்ப ஜெயில்ல இருந்து வந்தீங்க ப்ரோ?" 😂', '"When did you get out of jail, bro?" 😂']], ['DanDan', 105, ['"என்னங்க, வீட்ல அடிக்குறீங்க?" 😭', '"Why do you hit me at home?" 😭']],
+    ['Nandhish', 200, ['கதறல்னா இவர் தான், god tier!', 'God tier at screaming!']], ['Selva', 45, ['சிறுகதை சொல்லியே கொல்லுவாரு 📖', 'Will finish you with a short story 📖']], ['Dokku', 280, ['Dokku Bro-வோட பழிவாங்கல் ஆரம்பம் 👺', "Dokku Bro's revenge begins 👺"]],
+    ['Mr IG', 150, ['பாட்டுக்கு பாட்டு champion 🎵', 'Singing match champion 🎵']], ['White Devil', 0, ['Pico Park-ல peak-க்கே போயிட்டாரு', 'Peaked in Pico Park']], ['Babu', 330, ['Babu sir வந்தாலே fire! 🔥', 'Babu sir brings the fire! 🔥']],
+  ];
+  add({
+    id: 'coop', title: () => t('கூட்டாளிகள்', 'The gang'),
+    html: () => `
+      <h2>${t('Lobby full ஆகணும்! எல்லாரையும் ready பண்ணு', 'Fill the lobby! Get everyone ready')}</h2>
+      <div class="lobby">${GANG.map(([n, hue], i) => `<button type="button" data-i="${i}" aria-pressed="false" style="--h:${hue}"><b>${esc([...n].slice(0, 2).join(''))}</b><span>${esc(n)}</span><em>READY</em></button>`).join('')}</div>
+      <p class="who" role="status">${t('ஒவ்வொருத்தரையா தட்டு!', 'Tap them one by one!')}</p>
+      <div class="after" hidden><div class="stats">${stat(num(D.coop.n), t('co-op streams', 'co-op streams'))}${stat(num(D.coop.h), t('மணி நேர கலவரம்', 'hours of chaos'))}</div></div>`,
+    run(el) {
+      all(el, '.lobby button', b => { b.onclick = () => {
+        const [name, , line] = GANG[b.dataset.i];
+        $('.who', el).innerHTML = `<b>${name}:</b> ${t(...line)}`;
+        if (b.getAttribute('aria-pressed') === 'true') return;
+        b.setAttribute('aria-pressed', 'true'); sfx.chime(el.querySelectorAll('.lobby [aria-pressed=true]').length * 2);
+        if (!$('.lobby [aria-pressed=false]', el)) { $('.after', el).hidden = false; burst(['🎮', '🧡', '😂']); sfx.win(); $('.after', el).scrollIntoView({ block: 'nearest' }); }
+      }; });
+    },
+  });
+
+  /* Murugesan's many jobs */
+  const JOBS = [
+    ['Fraud-u முருகேசன்', 'Cheap Car Repair', '🔧', '#d8262c', 'YJUMammGT_o'], ['முருகேசன் லெமன் சோடா', 'I Sell Lemonade', '🍋', '#d9b400', 'lGneWYwEHk0'],
+    ['முருகேசன் கேம் கடை', 'Gamer Stop Simulator', '🎮', '#6b3fd1', 'LqpnoJUOldo'], ['முருகேசன் சாமான் Shifting', 'Moving Simulator', '📦', '#a9683c', 'ut-nOpt1dMs'],
+    ['மளிகை கடை முருகேசன்', 'Hellmart', '🥬', '#2f8f4e', '2xew5vlFRHU'], ['சலவை முருகேசன்', 'Laundering Simulator', '🧺', '#2e86c9', 'En_WK6QlqiY'],
+    ['கைதி முருகேசன்', 'Prison Escape Simulator', '⛓️', '#ff7a1a', 'dR1xNadszxI'], ['முருகேசன் தொழிற்சாலை', 'Ore Factory Squad', '🏭', '#59616b', 'LxvRGQ29rnU'],
+    ['சில்லறை முருகேசன்', 'Low-Budget Repairs', '🪛', '#c04a8b', 'W92XjNesAuo'], ['குடிகார முருகேசன்', 'Roadhouse Simulator', '🍻', '#7a4a1d', 'yDUmq_i3Pwc'],
+    ['வண்டலூர் முருகேசன்', 'Planet Zoo 2', '🦁', '#4d7c1f', 'oUUyb4imW6M'],
+  ];
+  // The payslip joke for each job, in the same order.
+  const PAY = [
+    ['சரி பண்ண car: 0. உடைச்ச car: எண்ணல', 'Cars fixed: 0. Cars broken: lost count'], ['வித்த சோடாவை விட குடிச்ச சோடா அதிகம்', 'Drank more soda than was sold'], ['கடையில இருந்த game எல்லாத்தையும் இவரே விளையாடிட்டாரு', 'Played every game in the shop himself'],
+    ['Fragile-னு எழுதிருந்துச்சு. படிக்கல', 'It said Fragile. He did not read it'], ['காய்கறி வாங்க வந்தது customer இல்ல, பேய்', 'That was no customer. That was a ghost'], ['வெள்ளை சட்டை pink ஆனதுக்கு சங்கம் பொறுப்பில்ல', 'Not responsible for shirts that turned pink'],
+    ['Overtime பாத்தாரு, வெளிய வர!', 'Did overtime, just to get out!'], ['தோண்டுனது நிறைய. கிடைச்சது NOTU', 'Dug a lot. Found NOTU'], ['சில்லறை இல்லைன்னு சம்பளம் தரல', 'No change, so no salary'],
+    ['Customer-க்கு ஒன்னு, எனக்கு ரெண்டு', 'One for the customer, two for me'], ['சிங்கம் கூண்டுக்குள்ள. முருகேசனும் கூண்டுக்குள்ள', 'The lion is in the cage. So is Murugesan'],
+  ];
+  add({
+    id: 'job', title: () => t('முருகேசன்', 'Murugesan'),
+    html: () => `
+      <h2>${t(`ஒரே வருஷம், ${JOBS.length} வேலை!`, `One year, ${JOBS.length} jobs!`)}</h2><div class="idcard"></div>
+      <button class="cta quit" type="button">${t('வேலைய விடு', 'Quit this job')}</button>
+      <p class="fine">${t(`முருகேசன் ${D.murugesan.n} streams, ${num(D.murugesan.h)} மணி நேரம் உழைச்சார்`, `Murugesan worked ${D.murugesan.n} streams and ${num(D.murugesan.h)} hours`)}</p>${hexSpot('job')}`,
+    run(el) {
+      let i = 0;
+      const show = () => {
+        const done = i === JOBS.length, [who, game, icon, colour, id] = JOBS[Math.min(i, JOBS.length - 1)];
+        $('.idcard', el).style.setProperty('--c', done ? '#ff5c00' : colour);
+        $('.idcard', el).innerHTML = done
+          ? `<header>${t('ஓய்வு பெற்றார்', 'RETIRED')}</header><div class="photo">${Art.murugesan()}<i>🏖️</i></div><strong>${t('2027-ல வேற வேலை தேடலாம்', 'Job hunting again in 2027')}</strong>`
+          : `<header>${t('ஊழியர் அட்டை', 'EMPLOYEE CARD')} <small>${i + 1}/${JOBS.length}</small></header><div class="photo">${Art.murugesan(colour)}<i>${icon}</i></div><strong>${who}</strong><span>${game}</span><p class="slip"><b>⏱ ${D.jobs[i].h} ${t('மணி நேரம்', 'hours')} · ${D.jobs[i].n} shift</b>${t(...PAY[i])}<b>${t('சம்பளம்: NOTU', 'Salary: NOTU')}</b></p>${link(id, t('Stream', 'Stream'))}`;
+        $('.quit', el).textContent = done ? t('மறுபடியும் சேரு', 'Hire him again') : t('வேலைய விடு', 'Quit this job');
+      };
+      $('.quit', el).onclick = () => {
+        const card = $('.idcard', el); i = i === JOBS.length ? 0 : i + 1; sfx.tap(); show();
+        card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+        if (i === JOBS.length) { burst(['🏖️', '🧡']); sfx.win(); }
+      };
+      show();
+    },
+  });
+
+  /* Lucky king: a real 1% chance, with the jackpot given on pull 12 for patience. */
+  const FAILS = [['NOTU!', 'NOTU!'], ['Ada Aandava!', 'Ada Aandava!'], ['சரி, சாவட்டும் விடுங்க!', 'Fine, let it die!'], ['பொறுமையே பெருமை ப்ரோ!', 'Patience is pride, bro!'], ['பைத்தியம்!', 'Madness!'], ['கிட்ட வந்துச்சு... ஆனா NOTU', 'So close... but NOTU']];
+  const REEL = ['💀', '🍌', '💣', '🐔', '🧨', '🤡'];
+  add({
+    id: 'luck', title: () => t('அதிர்ஷ்ட ராஜா', 'The Lucky King'),
+    html: () => `
+      <h2>${t('99% கெட்ட நேரம், 1% Jackpot', '99% bad luck, 1% jackpot')}</h2>
+      <div class="king">${Art.raja()}</div>
+      <div class="reels" aria-hidden="true"><span>👑</span><span>👑</span><span>👑</span></div>
+      <p class="verdict" role="status">${t('தைரியம் இருந்தா இழு!', 'Pull if you dare!')}</p>
+      <button class="cta big pull" type="button">${t('இழு!', 'Pull!')}</button><p class="fine tries"></p>${play('HWPYVoYQDiM', 1, 30, t('நிஜ அதிர்ஷ்ட ராஜாவை பாரு', 'Watch the real Lucky King'))}`,
+    run(el) {
+      let pulls = 0, spin, stop;
+      const btn = $('.pull', el), reels = [...el.querySelectorAll('.reels span')];
+      const any = () => REEL[Math.floor(Math.random() * REEL.length)];
+      btn.onclick = () => {
+        pulls++; btn.disabled = true; $('.king', el).innerHTML = Art.raja(); $('.verdict', el).textContent = '...';
+        spin = setInterval(() => reels.forEach(r => { r.textContent = any(); }), 70);
+        stop = setTimeout(() => {
+          clearInterval(spin); btn.disabled = false;
+          const patience = pulls % 12 === 0, win = patience || Math.random() < 0.01;
+          const [a, b] = [any(), any()];
+          (win ? ['👑', '👑', '👑'] : [a, b, REEL.find(x => x !== a && x !== b)]).forEach((g, i) => { reels[i].textContent = g; });
+          if (win) { $('.king', el).innerHTML = Art.raja('win'); burst(['👑', '🧡', '💰']); sfx.win(); } else sfx.bad();
+          $('.verdict', el).textContent = !win ? t(...FAILS[(pulls - 1) % FAILS.length]) : patience ? t('JACKPOT! விடாமுயற்சிக்கு கிடைச்ச பரிசு!', 'JACKPOT! A gift for not giving up!') : t('JACKPOT! உண்மையான 1% அதிர்ஷ்டம்!', 'JACKPOT! The real 1%!');
+          $('.tries', el).textContent = t(`${pulls} தடவ இழுத்தாச்சு`, `${pulls} pull${pulls > 1 ? 's' : ''} so far`);
+        }, 800);
+      };
+      return () => { clearInterval(spin); clearTimeout(stop); };
+    },
+  });
+
+  /* GTA 6 */
+  add({
+    id: 'gta', mood: 'sunset', title: () => t('GTA 6 வந்தாச்சு', 'GTA 6 is here'),
+    html: () => `
+      <i class="sun" aria-hidden="true"></i>${Art.palm()}
+      <h2>${t('Wanted level ஏத்து!', 'Raise your wanted level!')}</h2>
+      <div class="stars">${Array.from({ length: 6 }, (_, i) => `<button type="button" class="${i ? '' : 'next'}" aria-label="${t('நட்சத்திரம்', 'Star')} ${i + 1}">${Art.star()}</button>`).join('')}</div>
+      <div class="facts" role="status"></div>${hexSpot('gta')}`,
+    run(el) {
+      const max = Math.max(...D.gtaParts.map(p => p[1]));
+      const facts = [
+        t(`<b>${day(D.top.start)}</b> அன்னைக்கு Part 1 ஆரம்பம்`, `Part 1 went live on <b>${day(D.top.start)}</b>`),
+        t(`Part 1-க்கு <b>${views(D.top.views)}</b> பார்வைகள்`, `Part 1 has <b>${views(D.top.views)}</b> views`),
+        t('அது தான் 2026-ஓட பெரிய stream!', 'It is their biggest stream of 2026!'),
+        t(`மொத்தம் <b>${num(D.gta6.h)} மணி நேரம்</b> GTA 6`, `<b>${num(D.gta6.h)} hours</b> of GTA 6 in all`),
+        t(`<b>${D.gta6.n}</b> streams, <b>${views(D.gta6.v)}</b> பார்வைகள்`, `<b>${D.gta6.n}</b> streams, <b>${views(D.gta6.v)}</b> views`),
+        `<span class="bars">${D.gtaParts.map(([p, v]) => `<i style="height:${Math.max(4, v / max * 100)}%"><small>${p}</small></i>`).join('')}</span><small>${t('Part 1 முதல் 15 வரை பார்வைகள்', 'Views for parts 1 to 15')}</small>${link(D.top.id, t('Part 1 பாரு', 'Watch part 1'))}`,
+      ];
+      let level = 0;
+      const stars = [...el.querySelectorAll('.stars button')];
+      stars.forEach((s, i) => { s.onclick = () => {
+        if (i < level) return;
+        if (i > level) { sfx.bad(); toast(t(`ஒன்னு ஒன்னா! அடுத்தது star ${level + 1}`, `One at a time! Star ${level + 1} is next`)); return; }
+        s.classList.remove('next'); s.classList.add('lit'); stars[i + 1]?.classList.add('next');
+        $('.facts', el).insertAdjacentHTML('beforeend', `<p>${facts[level++]}</p>`);
+        level === 6 ? sfx.siren() : sfx.chime(level * 2); $('.facts', el).lastElementChild.scrollIntoView({ block: 'nearest' });
+        if (level === 6) burst(['🚁', '⭐', '🚓']);
+      }; });
+    },
+  });
+
+  /* The longest stream: drag the sun across the sky until the moon takes over. */
+  const HOURS = [ // [hours into the stream, who speaks, Tamil, English]
+    [0, '☀️', 'Good morning bro! நானும் duty, நீங்களும் duty', 'Good morning bro! I am on duty, you are on duty'],
+    [1.4, '📺', 'Election result-ஆ? Game-ஆ? ரெண்டும் ஒரே live-ல!', 'Election results or games? Both, in one live!'],
+    [2.6, '☀️', 'உச்சி வெயில்! சாப்பாட்டுக்கு எந்திரிப்பீங்க தானே?', 'Peak heat! You will get up for lunch, right?'],
+    [4, '☀️', '...எந்திரிக்கவே இல்ல 😳', '...they never got up 😳'],
+    [5.4, '☕', 'டீ வந்துச்சு. Stream நிக்கல', 'Tea came. The stream did not stop'],
+    [6.6, '☀️', 'Bro, என் shift முடிஞ்சுது. நான் கிளம்புறேன். நீங்க?', 'Bro, my shift is over. I am leaving. And you?'],
+    [7.4, '🌙', 'வணக்கம்! ...இரு, காலையில இருந்து இன்னுமா live?!', 'Hello! ...wait, still live since morning?!'],
+    [9, '🌙', 'எனக்கே தூக்கம் வருது. இவங்களுக்கு வரல!', 'Even I am sleepy. They are not!'],
+    [10.4, '🦉', 'ஆந்தை நான், நானே தூங்க போறேன்', 'I am an owl, and I am going to bed'],
+    [11.3, '🌙', '11 மணி நேரம்! சாமி, உங்களுக்கு ஒரு கும்பிடு 🙏', '11 hours! I bow to you 🙏'],
+  ];
+  add({
+    id: 'long', mood: 'sky', title: () => t('நீண்ட நாள்', 'The longest day'),
+    html: () => `
+      <h2>${t(`${day(D.longest.start)}: வருஷத்தோட நீளமான stream`, `${day(D.longest.start)}: the longest stream of the year`)}</h2>
+      <div class="sky" data-drag><i class="twinkle"></i><button class="orb" type="button" tabindex="-1" aria-hidden="true"><b></b></button><div class="ground"></div><div class="house"><i></i><i></i><small>LIVE</small></div><span class="cups"></span></div>
+      <p class="huge clock"></p><p class="unit gone-by"></p><p class="bubble say" role="status"></p>
+      <label class="fine" for="hours">${t('சூரியனை பிடிச்சு இழு ☀️ 👉 🌙', 'Grab the sun and drag it ☀️ 👉 🌙')}</label>
+      <input id="hours" type="range" min="0" max="${D.longest.seconds}" step="60" value="0" data-drag>
+      <div class="end" hidden>${link(D.longest.id, t('அந்த stream-ஐ பாரு', 'Watch that stream'))}</div>${hexSpot('long')}`,
+    run(el) {
+      const r = $('#hours', el), sky = $('.sky', el), orb = $('.orb', el), total = D.longest.seconds, base = D.longest.start.slice(11, 16).split(':').map(Number), SET = 0.62;
+      let line, moon = false, won = false;
+      const show = () => {
+        const s = +r.value, m = base[0] * 60 + base[1] + Math.floor(s / 60), h = Math.floor(m / 60), p = s / total, night = p >= SET;
+        const arc = night ? (p - SET) / (1 - SET) : p / SET; // one arc for the sun, one for the moon
+        orb.style.left = `${night ? 6 + arc * 66 : 12 + arc * 78}%`; orb.style.top = `${night ? 74 - Math.sin(arc * Math.PI * 0.6) * 62 : 12 + (arc < 0.35 ? 0 : ((arc - 0.35) / 0.65) ** 2 * 66)}%`;
+        if (night !== moon) { moon = night; orb.classList.toggle('moon', night); sfx.boing(); }
+        $('.clock', el).textContent = `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+        $('.gone-by', el).textContent = t(`${(s / 3600).toFixed(1)} மணி நேரம் ஆச்சு`, `${(s / 3600).toFixed(1)} hours in`);
+        const now = [...HOURS].reverse().find(x => x[0] <= s / 3600 + 0.01);
+        if (now !== line) { line = now; $('.say', el).textContent = `${now[1]} ${t(now[2], now[3])}`; if (s) sfx.tap(); }
+        $('.cups', el).textContent = '☕'.repeat(Math.floor(s / 5400));
+        $('#stage').style.setProperty('--night', Math.min(1, Math.max(0, (p - 0.4) / 0.3)));
+        r.setAttribute('aria-valuetext', $('.clock', el).textContent);
+        if (p >= 0.995 && !won) { won = true; $('.end', el).hidden = false; burst(['🌙', '⭐', '☕']); sfx.win(); }
+      };
+      let x0 = null, v0 = 0;
+      sky.onpointerdown = e => { x0 = e.clientX; v0 = +r.value; sky.setPointerCapture(e.pointerId); orb.classList.add('held'); };
+      sky.onpointermove = e => { if (x0 === null) return; r.value = v0 + (e.clientX - x0) / sky.getBoundingClientRect().width * total * 0.75; show(); };
+      sky.onpointerup = sky.onpointercancel = () => { x0 = null; orb.classList.remove('held'); };
+      r.oninput = show; show();
+      return () => $('#stage').style.removeProperty('--night');
+    },
+  });
+
+  /* Podcast: turn the dial through the static to find each long talk. */
+  const TALKS = [
+    { at: 14, id: '1uOlxXi5Muc', name: ['AI: The Good, The Bad, The Ugly', 'AI: The Good, The Bad, The Ugly'], tag: 'PODCAST', line: ['"இங்க இருக்கற ஒருத்தர் AI தான். அது யாரு, கண்டுபிடிங்க பாக்கலாம்!"', '"One of the people here is an AI. Try to find out who!"'], clip: [103, 120] },
+    { at: 38, id: '-Ge6945Hx1w', name: ['2026 Gaming Rewind', '2026 Gaming Rewind'], tag: 'PODCAST', line: ['"நீங்கள் கேட்டுக்கொண்டிருப்பது தமிழ் கேமிங்..."', '"You are listening to Tamil Gaming..."'], clip: [0, 16] },
+    { at: 63, id: 'ArGuh5E_-JE', name: ['16-ஆம் ஆண்டு Q & A', '16th year Q & A'], tag: 'Q & A', line: ['16-ஆம் வருஷம் ஆரம்பம். கேள்வி கேளு, பதில் வரும்!', 'Year sixteen begins. You ask, they answer!'] },
+    { at: 87, id: '31ZosZ7lDvY', name: ['The Game Awards 2026', 'The Game Awards 2026'], tag: 'WATCH PARTY', line: ['விடிய விடிய முழிச்சு எல்லாரும் சேர்ந்து பாத்தது', 'Everyone stayed up to watch it together'] },
+  ];
+  add({
+    id: 'pod', title: () => t('Podcast', 'Podcast'),
+    html: () => `
+      <h2>${t('Game இல்லாம பேசுனா கூட கேட்டுட்டே இருக்கலாம்', 'No game, only talk, and we still stayed')}</h2>
+      <div class="radio"><div class="window" role="status"></div><div class="scale" aria-hidden="true">${TALKS.map(x => `<i style="left:${x.at}%"></i>`).join('')}<b></b></div>
+        <label for="dial">${t('Station-ஐ தேடு', 'Find the stations')} <em>0/${TALKS.length}</em></label><input id="dial" type="range" min="0" max="100" value="0" data-drag></div>
+      <p class="lead">${t(`ரெண்டு podcast மட்டுமே <b>${D.podcast.h} மணி நேரம்</b>`, `The two podcasts alone ran for <b>${D.podcast.h} hours</b>`)}</p>
+      <a class="yt" href="https://www.youtube.com/@tamilgaming/podcasts" target="_blank" rel="noopener">▶ ${t('எல்லா podcast-உம்', 'All their podcasts')}</a>`,
+    run(el) {
+      const dial = $('#dial', el), win = $('.window', el), heard = new Set();
+      let on, fuzzAt = 0;
+      const show = () => {
+        $('.scale b', el).style.left = `${dial.value}%`;
+        const x = TALKS.find(s => Math.abs(s.at - dial.value) <= 3);
+        if (!x && performance.now() > fuzzAt) { sfx.noise(); fuzzAt = performance.now() + 180; }
+        if (x === on && win.innerHTML) return;
+        on = x; win.classList.toggle('tuned', !!x);
+        if (!x) { win.innerHTML = `<p class="fuzz">${t('கர்ர்ர்... சிக்னல் இல்ல...', 'Krrrr... no signal...')}</p>`; return; }
+        const d = D.talks[x.id]; heard.add(x.id); sfx.good();
+        $('.radio em', el).textContent = `${heard.size}/${TALKS.length}`;
+        win.innerHTML = `<small>● ${x.tag} · ${day(d.start)} · ${(d.seconds / 3600).toFixed(1)} ${t('மணி', 'h')} · ${views(d.views)} ${t('பார்வைகள்', 'views')}</small><strong>${t(...x.name)}</strong><p>${t(...x.line)}</p><div class="row center">${x.clip ? play(x.id, ...x.clip, t('கேளு', 'Listen'), t(...x.line)) : ''}${link(x.id, t('முழு live', 'Full live'))}</div>`;
+        if (heard.size === TALKS.length) burst(['🎙️', '🧡']);
+      };
+      dial.oninput = show; show();
+    },
+  });
+
+  /* Meetups: drag along the dotted line to tear each ticket. A tap or Enter tears it for you. */
+  const MEETS = [
+    ['#8', t => t('கோயம்புத்தூர்', 'Coimbatore'), '2026-01-23', '41rucpn4hHI', t => t('Nvidia RTX AI PC Day', 'Nvidia RTX AI PC Day')],
+    ['#9', t => t('சென்னை Turf', 'Chennai Turf'), '2026-03-14', 'NI_mcYsgMDo', t => t('முதல் சொந்த meetup', 'Their first own meetup')],
+    ['#10', t => t('போரூர், சென்னை', 'Porur, Chennai'), '2026-03-29', 'cQtHi2RyoLM', t => t('குடும்பத்தோட வந்தாங்க', 'Fans came with family')],
+  ];
+  // One jagged edge shared by both halves, so the torn paper matches.
+  const EDGE = Array.from({ length: 41 }, (_, i) => [i * 2.5, 50 + (i % 2 ? 1 : -1) * (1.5 + Math.random() * 3)]);
+  function tearable(ticket) {
+    const btn = $('button', ticket), [rest, top, low] = btn.children;
+    let p = 0, x0 = null, moved = 0, ripAt = 0, raf;
+    const paint = () => {
+      const x = p * 100, edge = EDGE.filter(e => e[0] < x).concat([[x, 50]]).map(e => `${e[0]}% ${e[1]}%`);
+      rest.style.clipPath = `inset(-2% 0 -2% ${x}%)`;
+      top.style.clipPath = `polygon(0 0, ${x}% 0, ${[...edge].reverse().join(', ')})`;
+      low.style.clipPath = `polygon(0 100%, ${edge.join(', ')}, ${x}% 100%)`;
+      top.style.transformOrigin = low.style.transformOrigin = `${x}% 50%`;
+      top.style.transform = `rotate(${p * 9}deg)`; low.style.transform = `rotate(${-p * 9}deg)`;
+      btn.style.setProperty('--tip', `${x}%`);
+    };
+    const scrap = () => {
+      if (calm.matches) return;
+      const s = document.createElement('i'); s.className = 'scrap'; s.style.cssText = `left:${p * 100}%;--dx:${Math.random() * 60 - 30}px`;
+      ticket.append(s); setTimeout(() => s.remove(), 700);
+    };
+    const pull = by => {
+      if (by <= 0 || p >= 1) return;
+      p = Math.min(1, p + by); paint();
+      if (performance.now() > ripAt) { sfx.rip(); scrap(); ripAt = performance.now() + 55; }
+      if (p >= 0.94) done();
+    };
+    const done = () => {
+      p = 1; paint(); cancelAnimationFrame(raf); btn.disabled = true; x0 = null; sfx.rip(4); navigator.vibrate?.(40);
+      ticket.classList.add('torn'); burst(['🎟️', '🧡']);
+    };
+    const auto = () => { cancelAnimationFrame(raf); const go = () => { pull(0.045); if (p < 1) raf = requestAnimationFrame(go); }; calm.matches ? done() : go(); };
+    btn.onpointerdown = e => { x0 = e.clientX; moved = 0; btn.setPointerCapture(e.pointerId); };
+    btn.onpointermove = e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = e.clientX; moved += Math.abs(dx); pull(dx / btn.getBoundingClientRect().width); };
+    btn.onpointerup = btn.onpointercancel = () => { x0 = null; };
+    btn.onclick = e => { if (p < 1 && (e.detail === 0 || moved < 6)) auto(); };
+    paint();
+    return () => cancelAnimationFrame(raf);
+  }
+  add({
+    id: 'meet', title: () => t('நேர்ல சந்திப்பு', 'Meetups'),
+    html: () => `<h2>${t('Screen-க்கு வெளியவும் சந்திச்சோம்', 'We met outside the screen too')}</h2><p class="lead">${t('புள்ளி கோட்டுல இழுத்து கிழி 👉', 'Drag along the dotted line to tear 👉')}</p>
+      ${MEETS.map(([n, place, date, id, note]) => { const face = `<b>${n}</b><span>TG MEETUP<small>ADMIT ONE</small></span><u></u>`; return `<div class="ticket" data-drag><div class="in"><strong>${place(t)}</strong><span>${day(date)} · ${note(t)}</span>${link(id, t('Video பாரு', 'Watch'))}</div><button type="button" aria-label="TG Meetup ${n}: ${t('ticket-ஐ கிழி', 'tear the ticket')}"><span class="face">${face}</span><span class="face" aria-hidden="true">${face}</span><span class="face" aria-hidden="true">${face}</span></button></div>`; }).join('')}`,
+    run(el) { const stop = [...el.querySelectorAll('.ticket')].map(tearable); return () => stop.forEach(f => f()); },
+  });
+
+  /* Fundraisers: a quiet page. Nothing to win here, no jokes, no details about the people who were helped. */
+  add({
+    id: 'heart', mood: 'warm', title: () => t('மனசு', 'Heart'),
+    html: () => `
+      <p class="quiet" aria-hidden="true">🧡</p>
+      <h2>${t('ரெண்டு நாள், game கொஞ்சம் வேற காரணத்துக்காக ஓடுச்சு', 'On two days, the games were for something else')}</h2>
+      <p class="lead">${t('உதவி தேவைப்பட்ட ரெண்டு குடும்பங்களுக்காக, Tamil Gaming-உம் நண்பர்களும் சேர்ந்து live வந்தாங்க.', 'Tamil Gaming and their friends came live for two families who needed help.')}</p>
+      <div class="links">${link(D.charityIds[0], day('2026-02-22'))}${link(D.charityIds[1], day('2026-10-04'))}</div>`,
+  });
+
+  /* Which TG fan are you? */
+  const SERIES = [
+    ['gta6', 'GTA 6', 'GTA 6'], ['horrornight', 'திகில் இரவு', 'Horror Night'], ['re9', 'Resident Evil 9', 'Resident Evil 9'], ['halloween', 'Halloween', 'Halloween'],
+    ['bigwalk', 'Big Walk', 'Big Walk'], ['supersus', 'Super Sus', 'Super Sus'], ['scam', 'Scam With Your Friends', 'Scam With Your Friends'], ['moon', 'Moon Sweepers', 'Moon Sweepers'], ['roblox', 'Roblox', 'Roblox'],
+    ['murugesan', 'முருகேசன் வேலைகள்', "Murugesan's jobs"], ['nostalgia', 'Nostalgia', 'Nostalgia'], ['wwe', 'WWE', 'WWE'],
+    ['crimson', 'Crimson Desert', 'Crimson Desert'], ['phantom', 'Phantom Blade Zero', 'Phantom Blade Zero'], ['aot', 'Attack on Titan 3', 'Attack on Titan 3'], ['kcd', 'Kingdom Come 2', 'Kingdom Come 2'], ['acbf', 'AC Black Flag', 'AC Black Flag'], ['onimusha', 'Onimusha', 'Onimusha'], ['wolverine', 'Wolverine', 'Wolverine'],
+    ['ark', 'ARK', 'ARK'], ['palworld', 'Palworld', 'Palworld'], ['forza', 'Forza Horizon 6', 'Forza Horizon 6'],
+  ];
+  add({
+    id: 'fan', title: () => t('நீ எந்த ரசிகன்?', 'Which fan are you?'),
+    html: () => `
+      <h2>${t('நீ பார்த்ததை tick பண்ணு', 'Tick what you watched')}</h2>
+      <div class="chips">${SERIES.map(([k, ta, en]) => `<button type="button" data-k="${k}" aria-pressed="${state.picks.has(k)}">${t(ta, en)}</button>`).join('')}</div>
+      <div class="cardwrap"><canvas id="card" width="1080" height="1920" role="img"></canvas></div>
+      <div class="row center"><button class="cta save" type="button">⬇ ${t('Card-ஐ save பண்ணு', 'Save the card')}</button><button class="cta share" type="button" hidden>${t('Share', 'Share')}</button></div>
+      <p class="fine">${t('நீ தேர்ந்தெடுக்குறது உன் phone-லயே இருக்கும்.', 'Your choices stay on this device.')}</p>`,
+    run(el) {
+      const draw = () => FanCard.draw($('#card', el));
+      all(el, '.chips button', b => { b.onclick = () => {
+        const k = b.dataset.k; state.picks.has(k) ? state.picks.delete(k) : state.picks.add(k);
+        b.setAttribute('aria-pressed', state.picks.has(k)); store.set('picks', [...state.picks]); sfx.tap(); draw();
+      }; });
+      FanCard.wire($('#card', el), $('.save', el), $('.share', el)); draw();
+    },
+  });
+
+  /* Thank you */
+  add({
+    id: 'bye', title: () => t('நன்றி', 'Thank you'),
+    html: () => {
+      const left = scenes.map((s, i) => [s, i]).filter(([s]) => HEX_IN.includes(s.id) && !state.hexes.has(s.id));
+      return `
+      ${samiyarTV(!left.length)}
+      <p class="bubble" role="status">${t(BYE[0], BYE[1])}</p><button class="plain more" type="button">${t('சாமி, ஒரு தடவ சொல்லிட்டு போங்க', 'Say it once before you go')}</button>
+      <h2>${t('விவேக், பிரேம்: நன்றி 🧡🖤', 'Vivek and Prem: thank you 🧡🖤')}</h2>
+      <p class="lead">${t('2011-ல இருந்து எங்க வீட்டு TV-யா இருக்கீங்க. கஷ்டமான நாள்ல சிரிக்க வெச்சீங்க. 2027-லயும் கூட இருப்போம்.', 'Since 2011 you have been our home TV. You made us laugh on hard days. We will be here in 2027 too.')}</p>
+      <div class="hunt">${left.length ? `<p><b>${t('குட்டி விளையாட்டு:', 'A small bonus game:')}</b> ${t(`${HEXES} channel-ல இந்த மாதிரி ஒரு மங்கலான <i class="hexa"></i> மறைஞ்சிருக்கு. அஞ்சையும் தட்டினா உன் ரசிகர் card தங்கமா மாறும்!`, `${HEXES} channels each hide a faint <i class="hexa"></i> like this. Tap all five and your fan card turns gold!`)}</p><p>${t('இன்னும் பாக்கி:', 'Still to find:')}</p><div class="row center">${left.map(([s, i]) => `<button class="pill" type="button" data-go="${i}">CH ${String(i + 1).padStart(2, '0')} ${s.title()}</button>`).join('')}</div>` : `<p><b>${t('அஞ்சு hexagon-உம் கிடைச்சாச்சு! உன் card இப்போ தங்கம் 👑', 'You found all five! Your card is gold now 👑')}</b></p>`}</div>
+      <div class="row center"><a class="cta" href="https://www.youtube.com/@tamilgaming" target="_blank" rel="noopener">${t('Channel-க்கு போ', 'Visit the channel')}</a><button class="cta again" type="button">↺ ${t('முதல்ல இருந்து', 'Start over')}</button></div>`;
+    },
+    run(el) { all(el, '[data-go]', b => { b.onclick = () => go(+b.dataset.go); }); $('.again', el).onclick = () => { state.freed = false; go(0); }; return bless(el, [BYE]); },
+  });
+})();
