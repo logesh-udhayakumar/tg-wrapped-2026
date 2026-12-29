@@ -48,6 +48,11 @@ window.TGApp = (() => {
     win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.14, i * 0.11)),
     boing: () => { tone(180, 520, 0.12, 'triangle', 0.16); tone(520, 160, 0.3, 'triangle', 0.14, 0.12); },
     noise: () => hiss(0.25, 0.05, 'highpass', 200),
+    // Changing channel on an old TV: the knob clunks, static bursts, the new picture settles.
+    channel: () => {
+      hiss(0.03, 0.5, 'bandpass', 1800); tone(190, 55, 0.11, 'triangle', 0.4); hiss(0.03, 0.35, 'bandpass', 1300, 0.07);
+      hiss(0.36, 0.26, 'bandpass', 2600, 0.08); tone(320, 640, 0.13, 'triangle', 0.12, 0.34);
+    },
     rip: (n = 1) => { for (let i = 0; i < n; i++) hiss(0.07, 0.22, 'highpass', 2200 + Math.random() * 1500, i * 0.06); },
     scream: () => { tone(600, 1500, 0.16, 'sawtooth', 0.09); tone(1500, 380, 0.55, 'sawtooth', 0.09, 0.16); },
     siren: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 620 : 880, i % 2 ? 880 : 620, 0.22, 'square', 0.05, i * 0.22); },
@@ -143,7 +148,7 @@ window.TGApp = (() => {
   async function change(swap) {
     if (busy) return;
     $('.guide')?.remove();
-    busy = true; sfx.noise();
+    busy = true; sfx.channel();
     const c = $('#static'); c.classList.add('show');
     if (calm.matches) swap();
     else for (let i = 0; i < 7; i++) { snow(); if (i === 3) swap(); await new Promise(r => setTimeout(r, 42)); }
