@@ -25,7 +25,7 @@
   // Tapping Samiyar plays the real man in the same TV, then the drawing comes back.
   function bless(el, lines, first) {
     let i = 0;
-    const tv = screen($('.screen', el)), bubble = $('.bubble', el), more = $('.more', el);
+    const tv = screen($('.screen', el), (first || lines[0])[2]), bubble = $('.bubble', el), more = $('.more', el);
     const speak = ([ta, en, id, from, to]) => { bubble.textContent = t(ta, en); sfx.noise(); tv.play(id, from, to); };
     $('.host', el).onclick = more.onclick = () => speak(lines[i++ % lines.length]);
     if (first) speak(first);
@@ -150,7 +150,7 @@
           if (!ok) b.classList.add('wrong');
           $('.verdict', box).innerHTML = `<p>${ok ? t('சரி!', 'Correct!') : 'Ada Aandava!'}</p>${see.length > 1 ? '<div class="frame clipbox"></div>' : ''}<div class="row center">${link(see[0], see.length > 1 ? 'YouTube' : t('Stream', 'Stream'))}<button class="cta more" type="button">${t('அடுத்தது', 'Next')}</button></div>`;
           ok ? sfx.good() : sfx.bad();
-          if (see.length > 1) { tv = screen($('.clipbox', box)); tv.play(...see); }
+          if (see.length > 1) { tv = screen($('.clipbox', box), see[0]); tv.play(...see); }
           $('.more', box).onclick = () => { i++; show(); };
           $('.more', box).focus({ preventScroll: true }); $('.verdict', box).scrollIntoView({ block: 'nearest' });
         }; });

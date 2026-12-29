@@ -150,8 +150,10 @@ input:not([type=range]),select { min-height:50px; border:4px solid var(--ink); b
 
 /* Real clips: a YouTube picture inside a TV on the page */
 .tv { width:min(340px,96%); padding:12px 58px 12px 12px; } .tv .screen { aspect-ratio:auto; height:214px; } .knob { right:9px; }
-.clipbox { position:relative; } .clipbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; visibility:hidden; } .clipbox.playing iframe { visibility:visible; } .clipbox.playing > button,.clipbox.playing > p { visibility:hidden; }
-.clipbox.tuning::after { content:""; position:absolute; inset:0; background:repeating-radial-gradient(circle at 17% 32%,#ddd 0 1px,#333 2px 4px,#999 5px 6px); background-size:7px 9px; opacity:.75; animation:fuzz .12s steps(3) infinite; pointer-events:none; } @keyframes fuzz { to { background-position:23px 17px; } }
+.clipbox { position:relative; } .clipbox iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+/* The player is always drawn, with Samiyar on top of it. Browsers can leave a frame blank if it starts hidden. */
+.clipbox > button { position:relative; z-index:1; background:inherit; } .clipbox.playing > button { visibility:hidden; }
+.clipbox.tuning::after { content:""; position:absolute; inset:0; z-index:2; background:repeating-radial-gradient(circle at 17% 32%,#ddd 0 1px,#333 2px 4px,#999 5px 6px); background-size:7px 9px; opacity:.75; animation:fuzz .12s steps(3) infinite; pointer-events:none; } @keyframes fuzz { to { background-position:23px 17px; } }
 .tv .host { width:100%; height:100%; display:grid; place-items:end center; } .tv .host .art { width:auto; height:98%; } .frame { height:200px; aspect-ratio:auto; } .s-guess .frame { margin:8px 0; }
 h3 { font:700 21px/1.25 var(--head); text-shadow:0 2px 0 var(--ink); }
 

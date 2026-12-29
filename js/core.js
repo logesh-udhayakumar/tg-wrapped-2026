@@ -64,14 +64,15 @@ window.TGApp = (() => {
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
     s.onerror = () => { ytReady = null; bad(new Error('offline')); }; document.head.append(s);
   }));
-  function screen(box) {
+  // `first` is the video to have waiting in the box, so it is never an empty picture.
+  function screen(box, first) {
     let player, making, done, audio, dead = false, turn = 0;
     const finish = () => { box.classList.remove('playing', 'tuning'); const f = done; done = null; f?.(); };
     const make = () => (making ??= youtube().then(YT => new Promise(ok => {
       if (dead) return;
       const spot = document.createElement('div'); box.append(spot);
       const mine = new YT.Player(spot, {
-        host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
+        videoId: first, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, iv_load_policy: 3 },
         events: {
           onReady: () => { player = mine; ok(); }, onError: () => { toast(t('Clip வரல. Internet இருக்கா பாரு', 'The clip did not load. Check your internet')); finish(); },
           onStateChange: e => { if (e.data === 1) box.classList.replace('tuning', 'playing'); if (e.data === 0 && box.classList.contains('playing')) finish(); }, // a late 'ended' from the clip before must not close this one
@@ -88,8 +89,9 @@ window.TGApp = (() => {
         try { await make(); } catch { toast(t('Clip வரல. Internet இருக்கா பாரு', 'The clip did not load. Check your internet')); finish(); return; }
         if (dead || mine !== turn) return;
         player.loadVideoById({ videoId: id, startSeconds: from, endSeconds: to });
-        // Some phones block autoplay. Show YouTube's own play button then.
-        setTimeout(() => { if (mine === turn) box.classList.replace('tuning', 'playing'); }, 5000);
+        // Some phones block autoplay. Show YouTube's own play button then, but not while a slow connection is still loading.
+        const look = () => { if (dead || mine !== turn) return; if (player.getPlayerState() === 3) setTimeout(look, 1000); else box.classList.replace('tuning', 'playing'); };
+        setTimeout(look, 6000);
       },
       stop() { turn++; audio?.pause(); done = null; player?.stopVideo(); box.classList.remove('playing', 'tuning'); },
       close() { dead = true; turn++; audio?.pause(); player?.destroy(); },
@@ -102,7 +104,7 @@ window.TGApp = (() => {
     el.className = 'player';
     el.innerHTML = `<div class="frame clipbox"></div><p>${esc(note)}</p><button class="shut" type="button" aria-label="${t('மூடு', 'Close')}">✕</button>`;
     $('#stage').append(el);
-    const tv = screen($('.frame', el)), shut = () => { tv.close(); el.remove(); };
+    const tv = screen($('.frame', el), id), shut = () => { tv.close(); el.remove(); };
     $('.shut', el).onclick = shut; $('.shut', el).focus({ preventScroll: true });
     tv.play(id, from, to, shut);
   }
@@ -225,6 +227,7 @@ window.TGApp = (() => {
     new MutationObserver(refit).observe($('#scene'), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     $('#scene').addEventListener('load', refit, true); document.fonts?.ready.then(() => fit(true));
     window.addEventListener('resize', () => fit(true));
+    youtube().catch(() => {}); // fetch the player early, so the first clip does not keep people waiting
     $('#channel').onclick = $('#progress').onclick = guide;
     $('#lang').onclick = () => { state.lang = t('en', 'ta'); store.set('lang', state.lang); render(); };
     $('#sound').onclick = () => { state.sound = !state.sound; store.set('sound', state.sound); chrome(); sfx.tap(); };
