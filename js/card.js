@@ -32,6 +32,32 @@ window.FanCard = (() => {
   });
   function hexPath(g, x, y, r) { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(a), y + r * Math.sin(a)); } g.closePath(); }
 
+  // Centred text that shrinks until it fits.
+  const writer = (g, W) => (s, y, size, fill, font = '"Baloo Thambi 2"', weight = 800, max = 940) => {
+    do { g.font = `${weight} ${size}px ${font}, sans-serif`; } while (g.measureText(s).width > max && (size -= 4) > 24);
+    if (weight === 800) { g.lineJoin = 'round'; g.lineWidth = size / 5; g.strokeStyle = '#1b1310'; g.strokeText(s, W / 2, y); }
+    g.fillStyle = fill; g.fillText(s, W / 2, y);
+  };
+
+  // The Lucky King's certificate, 1080 x 1350.
+  async function luck(c, line, win) {
+    const [art] = await Promise.all([picture(Art.raja(win ? 'win' : 'sad')), document.fonts.load('800 80px "Baloo Thambi 2"', 'அA'), document.fonts.load('700 40px "Anek Tamil"', 'அA')]);
+    const g = c.getContext('2d'), W = 1080, H = 1350;
+    g.fillStyle = '#fff3c4'; g.fillRect(0, 0, W, H);
+    g.save(); g.translate(W / 2, 560); g.fillStyle = '#ffb347'; g.globalAlpha = 0.35; for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(1300, -160); g.lineTo(1300, 160); g.fill(); } g.restore();
+    g.lineWidth = 26; g.strokeStyle = '#8a1c3c'; g.strokeRect(34, 34, W - 68, H - 68); g.lineWidth = 6; g.strokeRect(66, 66, W - 132, H - 132);
+    g.textAlign = 'center'; const write = writer(g, W), body = '"Anek Tamil"';
+    write('TG WRAPPED 2026', 165, 54, '#ff9a52');
+    write(t('அதிர்ஷ்ட சான்றிதழ்', 'CERTIFICATE OF LUCK'), 275, 96, '#ffc527', undefined, 800, 860);
+    g.drawImage(art, W / 2 - 250, 315, 500, 516);
+    write(t('இதனால் சகலருக்கும் அறிவிப்பது என்னவென்றால்', 'Let it be known to one and all that'), 890, 36, '#5a3a20', body, 700, 860);
+    write(state.name || t('இந்த நபர்', 'this person'), 985, 88, '#ffffff', undefined, 800, 860);
+    write(win ? t('1% அதிர்ஷ்டசாலி', 'is the lucky 1%') : t('99% அதிர்ஷ்டம் கெட்டவர்', 'is 99% unlucky'), 1085, 76, '#ff5c00', undefined, 800, 860);
+    write(line, 1165, 40, '#1b1310', body, 700, 860);
+    write(t('கையொப்பம்: அதிர்ஷ்ட ராஜா 👑', 'Signed: The Lucky King 👑'), 1245, 34, '#8a1c3c', body, 700, 860);
+    c.setAttribute('aria-label', `${state.name} ${line}`);
+  }
+
   let turn = 0;
   async function draw(c) {
     const mine = ++turn, gold = state.hexes.size === HEXES, key = kind(), [ta, en, lineTa, lineEn, colour] = TYPES[key];
@@ -45,11 +71,7 @@ window.FanCard = (() => {
     hexPath(g, W / 2, 740, 440); g.fillStyle = colour; g.fill(); g.lineWidth = 22; g.strokeStyle = '#1b1310'; g.stroke();
     g.save(); hexPath(g, W / 2, 740, 429); g.clip(); g.drawImage(art, W / 2 - 360, 440, 720, 742); g.restore();
     g.textAlign = 'center';
-    const write = (s, y, size, fill, font = '"Baloo Thambi 2"', weight = 800, max = 940) => {
-      do { g.font = `${weight} ${size}px ${font}, sans-serif`; } while (g.measureText(s).width > max && (size -= 4) > 24);
-      if (weight === 800) { g.lineJoin = 'round'; g.lineWidth = size / 5; g.strokeStyle = '#1b1310'; g.strokeText(s, W / 2, y); }
-      g.fillStyle = fill; g.fillText(s, W / 2, y);
-    };
+    const write = writer(g, W);
     write('TG WRAPPED 2026', 190, 92, '#fff3c4');
     if (gold) write(t('தங்க CARD', 'GOLDEN CARD'), 262, 46, main);
     if (state.name) write(state.name, 1262, 76, '#fff');
@@ -74,5 +96,5 @@ window.FanCard = (() => {
       share.onclick = async () => { try { await navigator.share({ files: [await file(c)], title: 'TG Wrapped 2026' }); } catch { /* closed the share sheet */ } };
     }
   }
-  return { draw, wire, kind };
+  return { draw, wire, kind, luck };
 })();

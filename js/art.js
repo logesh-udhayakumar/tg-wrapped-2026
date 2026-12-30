@@ -42,7 +42,32 @@ window.Art = (() => {
       ${mood === 'win'
         ? '<path d="M84 104c6-10 18-10 24 0M132 104c6-10 18-10 24 0" fill="none"/><path d="M92 146c14 26 42 26 56 0z" fill="#5b1410"/>'
         : `<circle cx="96" cy="104" r="6" fill="${INK}"/><circle cx="144" cy="104" r="6" fill="${INK}"/><path d="M80 90l26-6M160 90l-26-6M100 162c10-14 30-14 40 0" fill="none"/><path class="tear" d="M152 116c8 12 8 20 0 20s-8-8 0-20z" fill="#7fd0ff" stroke-width="3"/>`}
-      <path d="M86 132c12-10 24-8 34 0 10-8 22-10 34 0-12 8-26 8-34 2-8 6-22 6-34-2z" fill="${INK}"/>`, 'raja');
+      <path d="M86 132c12-10 24-8 34 0 10-8 22-10 34 0-12 8-26 8-34 2-8 6-22 6-34-2z" fill="${INK}"/>
+      <g fill="#ffffff30" stroke-width="4"><rect x="76" y="90" width="38" height="30" rx="9"/><rect x="126" y="90" width="38" height="30" rx="9"/><path d="M114 100h12" fill="none"/></g>`, 'raja');
+
+  // The two election-day candidates in white shirts. Poses: namaste, flat (Prem); high, fist (Vivek).
+  const limb = (d, colour, w = 20) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 11}"/><path d="${d}" fill="none" stroke="${colour}" stroke-width="${w}"/>`;
+  const leader = (who, pose) => {
+    const prem = who === 'prem', skin = prem ? '#d39a6a' : '#b87443', white = '#fffdf6';
+    const palms = (x, y) => `<path d="M${x} ${y + 58}c-15-2-19-16-15-32l8-36c2-6 7-5 7 0zM${x} ${y + 58}c15-2 19-16 15-32l-8-36c-2-6-7-5-7 0z" fill="${skin}" stroke-width="5"/>`;
+    const back = pose === 'high' ? limb('M46 184 14 104', white, 26) + limb('M154 184 186 104', white, 26) + limb('M14 96 86 22', skin) + limb('M186 96 114 22', skin) + palms(100, -18) : '';
+    const front = {
+      high: '', namaste: limb('M44 238 90 204', skin) + limb('M156 238 110 204', skin) + palms(100, 154),
+      flat: limb('M42 240 84 212', skin) + `<path d="M70 222c-6-14 4-24 20-24h70c9 0 9 11 0 12l-26 4c-18 12-44 16-64 8z" fill="${skin}" stroke-width="5"/>`,
+      fist: limb('M154 186 180 222', white, 26) + limb('M182 220 178 164', skin) + `<path d="M160 142c0-12 8-16 18-16s20 4 20 16v10c0 12-8 16-20 16s-18-6-18-16z" fill="${skin}" stroke-width="5"/><path d="M170 128v16M180 127v16M190 130v14" fill="none" stroke-width="4"/>`,
+    }[pose];
+    return wrap('-10 -36 220 286', `${back}
+      <path d="M22 250c2-62 28-86 58-92h40c30 6 56 30 58 92z" fill="${white}"/><path d="M82 146v14l18 22 18-22v-14z" fill="${skin}"/><path d="M80 156l-6 16 18 14 8-6 8 6 18-14-6-16M100 184v64" fill="none" stroke-width="5"/>
+      <path d="M58 92c0-38 18-52 42-52s42 14 42 52-16 66-42 66-42-28-42-66z" fill="${skin}"/>
+      <path d="M54 92C44 48 66 22 102 22c38 0 56 26 44 70-6-8-8-18-10-26-20 4-48 2-66-8-6 10-10 22-16 34z" fill="${INK}"/>
+      ${prem ? `<path d="M70 124c10-10 20-10 30-4 10-6 20-6 30 4-8 7-20 7-30 2-10 5-22 5-30-2zM86 142c8 5 20 5 28 0 0 14-6 18-14 18s-14-4-14-18z" fill="${INK}" stroke-width="3"/>`
+    : `<path d="M60 112c6 6 8 10 12 12 8-10 20-10 28-4 8-6 20-6 28 4 4-2 6-6 12-12 0 32-18 50-40 50s-40-18-40-50z" fill="${INK}" stroke-width="3"/>`}
+      <path d="M88 131c7 8 17 8 24 0z" fill="#fff" stroke-width="3"/>
+      <path d="M70 80l20-2M130 80l-20-2" fill="none"/>
+      <g class="up"><circle cx="82" cy="95" r="4" fill="${INK}"/><circle cx="118" cy="95" r="4" fill="${INK}"/></g><path class="nod" d="M74 95c5 5 11 5 16 0M110 95c5 5 11 5 16 0" fill="none" stroke-width="5"/>
+      ${prem ? '<g fill="#ffffff40" stroke-width="4"><rect x="64" y="84" width="32" height="25" rx="8"/><rect x="104" y="84" width="32" height="25" rx="8"/><path d="M96 92h8" fill="none"/></g>' : ''}
+      ${front}`, 'leader');
+  };
 
   const murugesan = (shirt = '#ff5c00') => wrap('0 0 200 200', `
       <path d="M14 200c4-34 30-48 58-50h56c28 2 54 16 58 50z" fill="${shirt}"/><path d="M80 150l20 24 20-24" fill="#b87443"/>
@@ -57,6 +82,19 @@ window.Art = (() => {
       <path d="M40 58c12 6 28 6 40 0 4 28-6 40-20 40s-24-12-20-40z" fill="#cfd8cf"/>
       <circle cx="51" cy="72" r="5" fill="#d8262c" stroke-width="3"/><circle cx="69" cy="72" r="5" fill="#d8262c" stroke-width="3"/><path d="M50 86c6 6 14 6 20 0" fill="none" stroke-width="4"/>`);
 
+  // The village guardian from the Patima stream: turban, big moustache, aruval held high.
+  const karuppu = () => wrap('0 0 230 270', `
+      <path d="M176 120c-4-40 6-78 34-98 10 8 14 26 4 38-14 16-18 36-20 62z" fill="#dfe6ea"/><path d="M178 116l18 4-4 46-16-2z" fill="#6b3a1a"/>
+      <path d="M26 270c0-60 26-88 62-94h40c34 6 58 34 58 94z" fill="#7a4a2c"/>
+      <path d="M160 200 184 156" fill="none" stroke-width="35"/><path d="M160 200 184 156" fill="none" stroke="#7a4a2c" stroke-width="24"/><circle cx="184" cy="150" r="15" fill="#7a4a2c"/>
+      <path d="M70 180c4 50 70 50 76 0" fill="none" stroke-width="20"/><path d="M70 180c4 50 70 50 76 0" fill="none" stroke="#ff9a1f" stroke-width="10" stroke-dasharray="2 13"/>
+      <path d="M40 270c24-16 112-16 134 0z" fill="#d8262c"/>
+      <path d="M62 106c0-42 18-60 46-60s46 18 46 60-18 74-46 74-46-32-46-74z" fill="#7a4a2c"/>
+      <path d="M52 86c-8-44 22-70 56-70s64 26 56 70c-32-18-80-18-112 0z" fill="#d8262c"/><path d="M58 62c32-22 68-22 100 0M70 38c26-14 50-14 76 0" fill="none" stroke="#8f1218"/><circle cx="108" cy="62" r="8" fill="#ffc527"/>
+      <path d="M90 84h36M92 92h32" stroke="#fff" stroke-width="4"/><path d="M108 82v14" stroke="#d8262c" stroke-width="6"/>
+      <path d="M72 100l24 5M144 100l-24 5" fill="none" stroke-width="8"/><circle cx="87" cy="115" r="8" fill="#fff" stroke-width="4"/><circle cx="129" cy="115" r="8" fill="#fff" stroke-width="4"/><circle cx="87" cy="115" r="2"/><circle cx="129" cy="115" r="2"/>
+      <path d="M108 138c-14-10-32-6-44 6-8 6-18 2-18-10 -10 20 6 32 24 28 16-2 28-6 38-14 10 8 22 12 38 14 18 4 34-8 24-28 0 12-10 16-18 10-12-12-30-16-44-6z" fill="${INK}"/><path d="M94 164c8 5 20 5 28 0" fill="none"/>`, 'karuppu');
+
   const palm = () => `<svg class="palmtree" viewBox="0 0 200 320" aria-hidden="true"><path d="M96 320c4-90 2-150 14-220l10 2c-8 70-4 130 0 218z" fill="#2a0f2d"/><g fill="#2a0f2d"><path d="M114 104C84 60 40 56 8 88c40-10 74-4 106 16z"/><path d="M114 104c-8-50-44-80-84-76 38 14 62 38 84 76z"/><path d="M114 104c12-52 44-76 82-68-36 12-58 34-82 68z"/><path d="M114 104c32-36 66-34 84 4-32-14-56-14-84-4z"/><path d="M114 104c-34 0-56 22-58 58 16-28 32-44 58-58z"/><path d="M114 104c30 8 46 32 44 64-10-30-22-46-44-64z"/></g></svg>`;
 
   // A raised gold star: each point split into a light and a dark face.
@@ -66,5 +104,5 @@ window.Art = (() => {
     return `<svg class="star" viewBox="0 0 100 104" aria-hidden="true"><path class="side" d="M${ring.join('L')}Z" transform="translate(0 6)"/><path class="base" d="M${ring.join('L')}Z"/>${ring.map((q, i) => `<path class="f${i % 2}" d="M50 52L${q}L${ring[(i + 1) % 10]}Z"/>`).join('')}</svg>`;
   };
 
-  return { samiyar, rowdy, raja, murugesan, ghost, palm, star };
+  return { samiyar, rowdy, raja, leader, murugesan, ghost, karuppu, palm, star };
 })();

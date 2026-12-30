@@ -7,7 +7,7 @@ window.TGApp = (() => {
   };
   const state = {
     lang: store.get('lang', 'ta'), name: store.get('name', ''), picks: new Set(store.get('picks', [])),
-    hexes: new Set(store.get('hexes', [])), on: false, freed: false, at: 0, sound: store.get('sound', true), finished: store.get('finished', false),
+    hexes: new Set(store.get('hexes', [])), done: new Set(store.get('done', [])), on: false, freed: false, at: 0, sound: store.get('sound', true), finished: store.get('finished', false) || new URLSearchParams(location.search).has('all'), // ?all opens every channel at once
   };
   const HEXES = 5;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -55,6 +55,7 @@ window.TGApp = (() => {
     },
     rip: (n = 1) => { for (let i = 0; i < n; i++) hiss(0.07, 0.22, 'highpass', 2200 + Math.random() * 1500, i * 0.06); },
     scream: () => { tone(600, 1500, 0.16, 'sawtooth', 0.09); tone(1500, 380, 0.55, 'sawtooth', 0.09, 0.16); },
+    drum: () => { for (let i = 0; i < 7; i++) { tone(150, 50, 0.16, 'triangle', 0.4, i * 0.17); hiss(0.04, 0.3, 'bandpass', 900, i * 0.17); } [0.2, 0.7, 1.2].forEach(d => tone(1320, 1300, 0.7, 'sine', 0.12, d)); },
     siren: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 620 : 880, i % 2 ? 880 : 620, 0.22, 'square', 0.05, i * 0.22); },
     creak: () => { tone(55, 170, 0.8, 'sawtooth', 0.07); tone(170, 80, 0.5, 'sawtooth', 0.06, 0.8); hiss(0.12, 0.2, 'lowpass', 300, 1.3); },
     chime: (step = 0) => tone(440 * 2 ** (step / 12), 440 * 2 ** (step / 12), 0.5, 'sine', 0.12),
@@ -131,13 +132,31 @@ window.TGApp = (() => {
     }
   }
   const hexSpot = id => `<button type="button" class="secret ${state.hexes.has(id) ? 'found' : ''}" data-hex="${id}" aria-label="${t('மறைந்திருக்கும் hexagon', 'Hidden hexagon')}"></button>`;
+  // A note over the page with one button. `then` runs when it is closed.
+  function popup(html, label, then) {
+    $('.notice')?.remove();
+    const el = document.createElement('div');
+    el.className = 'notice'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = `<div>${html}<button class="cta" type="button">${label}</button></div>`;
+    $('#stage').append(el); sfx.good();
+    $('.cta', el).onclick = () => { el.remove(); then?.(); };
+    $('.cta', el).focus({ preventScroll: true });
+  }
+  let told = false;
+  function secret(then) {
+    told = true;
+    const n = state.hexes.size;
+    popup(n === HEXES
+      ? `<p class="bighex gold"></p><h3>${t('அஞ்சும் கிடைச்சாச்சு!', 'You have all five!')}</h3><p>${t('உன் ரசிகர் card இப்போ தங்கம் 👑', 'Your fan card is gold now 👑')}</p>`
+      : `<p class="bighex"></p><h3>${state.name ? t(`${esc(state.name)}, உனக்கு மட்டும் ஒரு ரகசியம் 🤫`, `${esc(state.name)}, a secret just for you 🤫`) : t('ஒரு ரகசியம் சொல்றேன், கேளு 🤫', 'Let me tell you a secret 🤫')}</h3><p>${t(`${scenes.length} channel-ல ${HEXES} இடத்துல இந்த மாதிரி மங்கலான hexagon ஒளிஞ்சிருக்கு. போற வழியில கண்ணுல பட்டா விடாத, தட்டு!`, `${HEXES} faint hexagons like this one are hiding across the ${scenes.length} channels. Tap every one you spot on the way!`)}</p><p><b>${t('அஞ்சும் கிடைச்சா உன் ரசிகர் card தங்கமா மாறும் 👑', 'Find all five and your fan card turns gold 👑')}</b></p><p>${t('இதுவரை:', 'So far:')} ${n}/${HEXES}</p>`,
+    t('சரி சாமி!', 'Got it!'), then);
+  }
+  const secretOnce = then => (told || state.hexes.size === HEXES ? then() : secret(then));
   function findHex(btn) {
     const id = btn.dataset.hex;
     if (state.hexes.has(id)) return;
-    state.hexes.add(id); store.set('hexes', [...state.hexes]); btn.classList.add('found'); sfx.good();
-    toast(state.hexes.size === HEXES
-      ? t('5/5! தங்க சாமியார் card கிடைச்சாச்சு 👑', '5/5! You unlocked the golden Samiyar card 👑')
-      : t(`ரகசிய hexagon ${state.hexes.size}/${HEXES}`, `Secret hexagon ${state.hexes.size}/${HEXES}`));
+    state.hexes.add(id); store.set('hexes', [...state.hexes]); btn.classList.add('found'); sfx.good(); chrome();
+    if (state.hexes.size === HEXES) { burst(['👑', '🧡']); secret(); } else toast(t(`கண்டுபிடிச்சுட்ட! ரகசிய hexagon ${state.hexes.size}/${HEXES}`, `You found one! Secret hexagon ${state.hexes.size}/${HEXES}`));
   }
 
   function snow() {
@@ -155,7 +174,15 @@ window.TGApp = (() => {
     c.classList.remove('show'); busy = false;
   }
 
-  const locked = () => (state.at === 0 && !state.on) || (scenes[state.at].id === 'rowdy' && !state.freed && !state.finished);
+  // A channel opens the next one only when its own job is done. After the first full round, everything is open. A name is always needed.
+  const passed = i => (scenes[i].id !== 'tv' || !!state.name) && (state.finished || state.done.has(scenes[i].id));
+  const stolen = () => state.on && scenes[state.at].id === 'rowdy' && !state.freed;
+  function complete(id, quiet = false) {
+    if (state.done.has(id)) return;
+    state.done.add(id); store.set('done', [...state.done]); chrome();
+    if (!quiet && !state.finished) toast(t(`CH ${String(state.at + 1).padStart(2, '0')} முடிச்சாச்சு! அடுத்த channel திறந்திருக்கு ▶`, `CH ${String(state.at + 1).padStart(2, '0')} done! The next channel is open ▶`));
+  }
+  function nag() { sfx.bad(); toast(scenes[state.at].todo?.() || t('முதல்ல இந்த channel-ஐ முடி!', 'Finish this channel first!')); }
   function chrome() {
     const s = scenes[state.at], stage = $('#stage');
     document.documentElement.lang = state.lang;
@@ -170,7 +197,11 @@ window.TGApp = (() => {
     $('#prev').setAttribute('aria-label', t('முந்தைய channel', 'Previous channel'));
     $('#next').setAttribute('aria-label', t('அடுத்த channel', 'Next channel'));
     $('#prev').classList.toggle('gone', state.at === 0);
-    $('#next').classList.toggle('gone', locked() || state.at === scenes.length - 1);
+    const open = passed(state.at), next = $('#next');
+    next.classList.toggle('gone', (state.at === 0 && !state.on) || state.at === scenes.length - 1);
+    next.classList.toggle('shutted', !open); next.classList.toggle('ready', open && !state.finished); next.textContent = open ? '▶' : '🔒';
+    $('#hexes').hidden = !state.on; $('#hexes').innerHTML = `<i class="hexa"></i> ${state.hexes.size}/${HEXES}`; $('#hexes').setAttribute('aria-label', t('ரகசிய hexagon', 'Secret hexagons'));
+    clicker.paint();
     $('.remote').classList.toggle('gone', state.at === 0 && !state.on);
     $('#channel').setAttribute('aria-label', `CH ${state.at + 1} ${s.title()}. ${t('எல்லா channel-உம்', 'All channels')}`);
   }
@@ -184,7 +215,8 @@ window.TGApp = (() => {
     if (fresh) use(1);
     while (over() && fitted > least) use(Math.max(least, +(fitted - 0.02).toFixed(2)));
   }
-  const refit = () => { fitSoon ??= setTimeout(() => { fitSoon = null; fit(); }, 60); };
+  // Ticket halves swing and fly past the edge while torn, which would count as overflow. That channel calls fit itself.
+  const refit = () => { fitSoon ??= setTimeout(() => { fitSoon = null; if (!$('#scene .ticket')) fit(); }, 60); };
 
   function render() {
     cleanup?.(); cleanup = null; $('.player .shut')?.click();
@@ -212,9 +244,70 @@ window.TGApp = (() => {
     $('#stage').append(el); $('[aria-current]', el).focus();
   }
   function go(to) {
-    if (to < 0 || to >= scenes.length || to === state.at || (to > state.at && locked())) return;
-    change(() => { state.at = to; render(); $('#scene').focus({ preventScroll: true }); });
+    if (to < 0 || to >= scenes.length || to === state.at || !state.on || $('.notice')) return;
+    for (let i = state.at; i < to; i++) {
+      if (passed(i)) continue;
+      if (i === state.at) nag(); else toast(t(`முதல்ல CH ${i + 1}-ஐ முடி! குறுக்கு வழி கிடையாது 🔒`, `Finish CH ${i + 1} first! No short cuts 🔒`));
+      return;
+    }
+    change(() => { state.at = to; render(); clicker.osd(`CH ${String(to + 1).padStart(2, '0')}`); $('#scene').focus({ preventScroll: true }); });
   }
+
+  /* The TV remote. It sits beside the TV when there is room, and opens over it when there is not. */
+  const clicker = (() => {
+    let el, typed = '', wait, open = false, docked = false;
+    const osd = text => { const o = $('#osd'); o.textContent = text; o.classList.remove('show'); void o.offsetWidth; o.classList.add('show'); };
+    const gone = () => { if (stolen()) { sfx.bad(); toast(t('Remote-ஆ? அது ரவுடி கிட்ட இருக்கு! முதல்ல அவனை பிடி 🏃', 'The remote? The rowdy has it! Catch him first 🏃')); } return stolen(); };
+    const tune = () => {
+      const n = +typed; typed = ''; clearTimeout(wait);
+      if (n < 1 || n > scenes.length) { sfx.bad(); toast(t(`CH ${n}? அப்படி ஒரு channel-ஏ இல்ல! மொத்தமே ${scenes.length} தான்`, `CH ${n}? No such channel! There are only ${scenes.length}`)); return; }
+      if (n - 1 === state.at) { toast(t('அதே channel-ல தான் இருக்க!', 'You are already on it!')); return; }
+      go(n - 1); if (!docked) show(false);
+    };
+    const digit = d => {
+      if (!state.on || $('.notice') || gone()) return;
+      typed += d; sfx.tap(); osd(`CH ${typed.padEnd(2, '-')}`); clearTimeout(wait);
+      if (typed.length === 2) tune(); else wait = setTimeout(tune, 1300);
+    };
+    const keys = {
+      power: () => { if (!state.on) $('.power')?.click(); else change(() => { state.on = false; state.at = 0; render(); }); },
+      up: () => go(state.at + 1), down: () => go(state.at - 1), mute: () => $('#sound').click(), lang: () => $('#lang').click(), list: () => guide(),
+    };
+    function show(on) { open = on; paint(); }
+    function paint() {
+      if (!el) return;
+      el.hidden = !open || (!docked && !state.on); el.classList.toggle('stolen', stolen()); el.inert = stolen(); el.classList.toggle('off', !state.on);
+      $('[data-key=mute]', el).textContent = state.sound ? '🔊' : '🔇'; $('[data-key=lang]', el).textContent = t('EN', 'த');
+      $('.brandline', el).textContent = t('TG ரிமோட்', 'TG REMOTE'); $('#clickbtn').setAttribute('aria-label', t('TV remote', 'TV remote')); $('#clickbtn').setAttribute('aria-expanded', !el.hidden);
+      const names = { power: t('TV on / off', 'TV on / off'), up: t('அடுத்த channel', 'Next channel'), down: t('முந்தைய channel', 'Previous channel'), mute: t('சத்தம்', 'Sound'), lang: t('மொழி', 'Language'), list: t('எல்லா channel-உம்', 'All channels') };
+      Object.entries(names).forEach(([k, v]) => $(`[data-key=${k}]`, el).setAttribute('aria-label', v));
+    }
+    function dock() {
+      const box = $('#stage').getBoundingClientRect(), z = +getComputedStyle($('#stage')).zoom || 1, room = innerWidth - box.right, was = docked;
+      docked = room >= 176 * z; el.classList.toggle('docked', docked); el.style.zoom = docked ? z : 1;
+      el.style.left = docked ? `${(box.right + (room - 160 * z) / 2) / z}px` : '';
+      if (docked !== was) open = docked && store.get('remote', true);
+      paint();
+    }
+    function build() {
+      el = document.createElement('aside'); el.id = 'clicker'; el.hidden = true;
+      el.innerHTML = `<i class="led"></i><button type="button" class="pw" data-key="power">⏻</button><button type="button" data-key="mute"></button><button type="button" data-key="lang"></button>
+        <div class="rocker"><button type="button" data-key="down">◀</button><b>CH</b><button type="button" data-key="up">▶</button></div>
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}<button type="button" data-key="list">☰</button><button type="button" data-n="0">0</button><button type="button" class="x" data-x>✕</button><small class="brandline"></small>`;
+      document.body.append(el);
+      el.onclick = e => {
+        const b = e.target.closest('button'); if (!b) return;
+        el.classList.remove('blink'); void el.offsetWidth; el.classList.add('blink');
+        if ('x' in b.dataset) { show(false); if (docked) store.set('remote', false); return; }
+        if (b.dataset.n) return digit(b.dataset.n);
+        if (b.dataset.key !== 'power' && !state.on) { toast(t('முதல்ல TV-ஐ போடு! சிவப்பு button ⏻', 'Switch on the TV first! The red button ⏻')); return; }
+        if (!$('.notice')) keys[b.dataset.key]();
+      };
+      $('#clickbtn').onclick = () => { if (gone()) return; show(!open); if (docked) store.set('remote', open); };
+      window.addEventListener('resize', dock); dock();
+    }
+    return { build, paint, digit, osd };
+  })();
 
   function countUp(el, to, format = num) {
     if (calm.matches) { el.textContent = format(to); return; }
@@ -227,6 +320,7 @@ window.TGApp = (() => {
   }
 
   function start() {
+    clicker.build(); $('#hexes').onclick = () => secret();
     $('#next').onclick = () => go(state.at + 1);
     $('#prev').onclick = () => go(state.at - 1);
     new MutationObserver(refit).observe($('#scene'), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
@@ -237,10 +331,12 @@ window.TGApp = (() => {
     $('#lang').onclick = () => { state.lang = t('en', 'ta'); store.set('lang', state.lang); render(); };
     $('#sound').onclick = () => { state.sound = !state.sound; store.set('sound', state.sound); chrome(); sfx.tap(); };
     document.addEventListener('keydown', e => {
-      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range') return;
+      if (/^\d$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) return clicker.digit(e.key);
+      if (e.target.type === 'range') return;
       if (e.key === 'ArrowRight') go(state.at + 1);
       if (e.key === 'ArrowLeft') go(state.at - 1);
-      if (e.key === 'Escape') { $('.guide')?.remove(); $('.player .shut')?.click(); }
+      if (e.key === 'Escape') { $('.notice .cta')?.click(); $('.guide')?.remove(); $('.player .shut')?.click(); }
     });
     $('#stage').addEventListener('click', e => {
       const h = e.target.closest('[data-hex]'); if (h) findHex(h);
@@ -257,5 +353,5 @@ window.TGApp = (() => {
     render();
   }
 
-  return { $, state, store, scenes, HEXES, calm, t, esc, num, views, month, day, sfx, toast, burst, hexSpot, screen, clip, change, chrome, render, go, countUp, start };
+  return { $, state, store, scenes, HEXES, calm, t, esc, num, views, month, day, sfx, toast, burst, hexSpot, screen, clip, change, chrome, render, go, countUp, complete, secretOnce, popup, fit, start };
 })();
