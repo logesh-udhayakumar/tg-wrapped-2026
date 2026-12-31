@@ -117,6 +117,8 @@
     '05-04': ['🗳️', 'தேர்தல் நாள்! 11 மணி நேர live', 'Election day! An 11-hour live'], '07-08': ['🎂', '16-ஆம் ஆண்டு தொடக்கம்', 'The 16th year begins'],
     '11-18': ['🌴', 'GTA 6 வந்துருச்சு!!', 'GTA 6 IS HERE!!'], '12-09': ['🏆', '2026 Gaming Rewind', '2026 Gaming Rewind'], '12-29': ['🔥', 'கருப்பசாமி வந்த நாள்', 'The day Karuppasamy came'], '12-31': ['🎙️', '2026-ன் மிகப்பெரிய சம்பவங்கள்', '2026 Major Wrap-Up'],
   };
+  // The 31 Dec podcast, linked by hand until tools/refresh_data.py puts it in the calendar: [title, id]
+  const YEAR_END = ['2026 Major Wrap-Up: Gaming தாண்டி Cinema, Politics, Sports & More! | Live Podcast', 'PfldujZlsUU'];
   add({
     id: 'days', title: () => t('தினமும் live', 'Every day'),
     html: () => `
@@ -126,7 +128,7 @@
         const k = `${String(m + 1).padStart(2, '0')}-${String(d + 1).padStart(2, '0')}`;
         if (d >= new Date(2026, m + 1, 0).getDate()) return '<i class="none"></i>';
         const iso = `2026-${k}`;
-        return `<i data-k="${k}" class="${iso > D.to ? 'later' : D.calendar[k] ? (iso >= D.streak.from && iso <= D.streak.to ? 'streak' : 'live') : ''}${BIG[k] ? ' big' : ''}">${BIG[k]?.[0] || ''}</i>`;
+        return `<i data-k="${k}" class="${k === '12-31' && !D.calendar[k] ? 'live' : iso > D.to ? 'later' : D.calendar[k] ? (iso >= D.streak.from && iso <= D.streak.to ? 'streak' : 'live') : ''}${BIG[k] ? ' big' : ''}">${BIG[k]?.[0] || ''}</i>`;
       }).join('')}`).join('')}</div>
       <p class="key"><i class="live"></i>${t('live', 'live')} <i class="streak"></i>${t('விடாத streak', 'the streak')} <i></i>${t('ஓய்வு', 'rest')} 🌴 ${t('பெரிய நாள்', 'big day')}</p>
       <div class="daybox" role="status">${t('ஒரு நாளை click பண்ணு. 🌴 🗳️ 🤝 எல்லாம் மறக்க முடியாத நாள்!', 'Click a day. 🌴 🗳️ 🤝 mark the days nobody forgets!')}</div>
@@ -137,13 +139,12 @@
       const cal = $('.cal', el), mm = $('#mm', el), dd = $('#dd', el);
       const pick = k => {
         const cell = $(`[data-k="${k}"]`, cal); $('.on', cal)?.classList.remove('on'); cell?.classList.add('on');
-        const list = D.calendar[k], [m, d] = k.split('-').map(Number);
+        const list = D.calendar[k] || (k === '12-31' ? [[YEAR_END[0], 0, YEAR_END[1]]] : null), [m, d] = k.split('-').map(Number);
         const note = !cell ? t('அப்படி ஒரு நாளே இல்ல!', 'That day does not exist!')
-          : k === '12-31' && `2026-${k}` > D.to ? t('🎙️ Podcast live இன்னும் முடியல!', '🎙️ The podcast live is still not over!')
-          : `2026-${k}` > D.to ? t('இந்த நாள் இன்னும் கணக்குல வரல', 'Not counted yet')
+          : `2026-${k}` > D.to && !list ? t('இந்த நாள் இன்னும் கணக்குல வரல', 'Not counted yet')
           : !list ? t('அன்னைக்கு stream இல்ல. அவங்களுக்கும் ஓய்வு வேணும்ல!', 'No stream. They need rest too!') : '';
         const big = BIG[k], extra = big ? `<strong class="bigday">${big[0]} ${t(big[1], big[2])}</strong>${big[3] ? link(big[3], t('Meetup video', 'Meetup video')) : ''}` : '';
-        $('.daybox', el).innerHTML = `<b>${month(m - 1)} ${d}</b>${extra}${big?.[3] && !list ? '' : note || list.map(([title, h, id]) => `<a href="${yt(id)}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" width="320" height="180" alt=""><span>${esc(title)} <small>▶ ${h} ${t('மணி', 'h')}</small></span></a>`).join('')}`;
+        $('.daybox', el).innerHTML = `<b>${month(m - 1)} ${d}</b>${extra}${big?.[3] && !list ? '' : note || list.map(([title, h, id]) => `<a href="${yt(id)}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" width="320" height="180" alt=""><span>${esc(title)} <small>▶ ${h ? `${h} ${t('மணி', 'h')}` : t('Live-ஐ பாரு', 'Watch the live')}</small></span></a>`).join('')}`;
       };
       const scrub = e => { const c = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-k]'); if (c && !c.classList.contains('on')) { pick(c.dataset.k); [mm.value, dd.value] = c.dataset.k.split('-').map(Number); } };
       cal.onpointerdown = scrub; cal.onpointermove = e => { if (e.buttons) scrub(e); };
